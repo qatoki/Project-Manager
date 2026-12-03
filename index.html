@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Sh6Q+mvh3QIsDBcpzOHiz+0JzWAZQfLPuocFsbBNd20='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; object-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PMスケジューラ</title>
+<style>
+:root{--bg:#f4f6f9;--panel:#fff;--line:#e2e6ec;--line2:#eef1f5;--text:#1f2937;--muted:#6b7280;--accent:#2563eb;--accent2:#dbeafe;--danger:#dc2626;--warn:#d97706;--ok:#16a34a;--sun:#fdecec;--sat:#eaf1fd}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;font-size:14px;color:var(--text);background:var(--bg)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 10px}
+button:hover{border-color:#b8c0cc;background:#f8fafc}
+button.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+button.pri:hover{background:#1d4ed8}
+button.dan{color:var(--danger);border-color:#f3c5c5}
+button.sm{padding:2px 7px;font-size:12px}
+button.ic{padding:2px 6px;font-size:12px;line-height:1.3}
+button:disabled{opacity:.5;cursor:default}
+input,select,textarea{border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:#fff}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent2);border-color:var(--accent)}
+input[type=color]{padding:0 2px;width:38px;height:30px}
+input[type=checkbox]{width:auto}
+textarea{width:100%;resize:vertical}
+a{color:var(--accent)}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sp{flex:1}
+[hidden]{display:none!important}
+/* lock */
+#lock{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#1e293b,#334155);z-index:50;padding:16px}
+.lockbox{background:#fff;border-radius:12px;padding:28px;width:min(420px,100%);box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.lockbox h1{margin:0 0 4px;font-size:20px}
+.lockbox label{display:block;margin:12px 0 4px;font-size:13px;color:var(--muted)}
+.lockbox input{width:100%}
+.lockbox .err{color:var(--danger);min-height:1.4em;margin-top:8px;font-size:13px}
+.lockbox .foot{margin-top:18px;border-top:1px solid var(--line);padding-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+.meter{height:5px;background:var(--line2);border-radius:3px;margin-top:6px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--danger);transition:.2s}
+/* header */
+header{position:sticky;top:0;z-index:20;background:#1e293b;color:#fff;display:flex;align-items:center;gap:4px;padding:6px 12px;flex-wrap:wrap}
+header .brand{font-weight:700;margin-right:10px;white-space:nowrap}
+header nav{display:flex;gap:2px;flex-wrap:wrap}
+header nav button{background:transparent;border:none;color:#cbd5e1;padding:7px 12px;border-radius:6px}
+header nav button:hover{background:#334155;color:#fff}
+header nav button.on{background:#2563eb;color:#fff}
+header .si{font-size:12px;color:#94a3b8;margin:0 8px}
+header .lockbtn{background:#334155;border-color:#475569;color:#fff}
+main{padding:14px;max-width:1600px;margin:0 auto}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.toolbar label{display:flex;gap:4px;align-items:center;font-size:13px;color:var(--muted)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px}
+.panel h2{font-size:15px;margin:0 0 10px}
+.empty{color:var(--muted);text-align:center;padding:30px 10px}
+.pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;background:var(--c);color:var(--fc,#fff);margin-left:4px;white-space:nowrap;vertical-align:middle}
+.badge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:10px;border:1px solid var(--line);white-space:nowrap}
+.s-todo{background:#f1f5f9;color:#475569}.s-doing{background:#dbeafe;color:#1d4ed8;border-color:#bfdbfe}.s-hold{background:#fef3c7;color:#92400e;border-color:#fde68a}.s-done{background:#dcfce7;color:#166534;border-color:#bbf7d0}
+.bar{height:8px;background:var(--line2);border-radius:4px;overflow:hidden;flex:1;min-width:50px}
+.bar i{display:block;height:100%;background:var(--c,var(--accent))}
+.over{color:var(--danger);font-weight:600}.soon{color:var(--warn);font-weight:600}
+/* task tree */
+.tree{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.trow{display:grid;grid-template-columns:minmax(260px,1fr) 80px 150px 110px 190px;align-items:center;border-bottom:1px solid var(--line2);min-height:38px}
+.trow:hover{background:#f8fafc}
+.trow.head{background:#f8fafc;font-size:12px;color:var(--muted);font-weight:600;min-height:32px}
+.trow.ctx{opacity:.55}
+.trow.done .tt{text-decoration:line-through;color:var(--muted)}
+.trow>div{padding:4px 8px;overflow:hidden}
+.tname{display:flex;align-items:center;gap:4px;min-width:0}
+.tg{width:20px;height:20px;padding:0;border:none;background:transparent;color:var(--muted);flex:none}
+.tg.leaf{visibility:hidden}
+.dot{width:10px;height:10px;border-radius:3px;background:var(--c);flex:none}
+.tt{cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.tt:hover{color:var(--accent);text-decoration:underline}
+.root .tt{font-weight:700}
+.tprog{display:flex;align-items:center;gap:6px;font-size:12px}
+.tact{display:flex;gap:3px;justify-content:flex-end}
+.tact .mv{opacity:0}.trow:hover .tact .mv{opacity:1}
+/* modal */
+#modal-root .mback{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:flex-start;justify-content:center;z-index:40;padding:30px 12px;overflow:auto}
+.modal{background:#fff;border-radius:10px;width:min(560px,100%);box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.modal.wide{width:min(820px,100%)}
+.mhead{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+.mhead h3{margin:0;font-size:16px;flex:1}
+.mhead .x{border:none;font-size:20px;line-height:1;padding:2px 8px}
+.mbody{padding:14px 16px}
+.mfoot{padding:10px 16px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.grid2 .full{grid-column:1/-1}
+.grid2 label,.fl-lbl{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+.grid2 label input:not([type=checkbox]):not([type=color]),.grid2 label select,.grid2 label textarea{color:var(--text);font-size:14px}
+.chk{flex-direction:row!important;align-items:center;gap:4px!important;color:var(--text)!important;font-size:13px!important}
+.tagpick{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.tagpick label{display:flex;flex-direction:row;align-items:center;gap:4px;border:1px solid var(--line);border-radius:14px;padding:2px 9px 2px 5px;font-size:12px;color:var(--text);cursor:pointer}
+.tagpick label i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.frow{display:flex;gap:6px;margin:4px 0}.frow input{flex:1}
+.loglist{max-height:200px;overflow:auto;border:1px solid var(--line2);border-radius:6px;margin-top:6px}
+.loglist div{padding:5px 8px;border-bottom:1px solid var(--line2);font-size:12px;display:flex;gap:8px}
+.loglist div span:nth-child(2){flex:1}
+/* calendar */
+.calgrid{display:grid;grid-template-columns:repeat(7,1fr);background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.calgrid .wd{background:#f8fafc;text-align:center;font-size:12px;color:var(--muted);padding:4px;border-bottom:1px solid var(--line)}
+.cell{min-height:104px;border-right:1px solid var(--line2);border-bottom:1px solid var(--line2);padding:3px;cursor:pointer;position:relative;overflow:hidden}
+.cell:nth-child(7n+7){border-right:none}
+.cell.out{background:#fafafa;color:#a3a3a3}
+.cell.sun,.cell.hol{background:var(--sun)}.cell.sat{background:var(--sat)}
+.cell.out.sun,.cell.out.sat,.cell.out.hol{opacity:.6}
+.cell.sel{outline:2px solid var(--accent);outline-offset:-2px}
+.cell .dn{font-size:12px;display:flex;gap:4px;align-items:center}
+.cell.today .dn b{background:var(--accent);color:#fff;border-radius:10px;padding:0 6px}
+.cell .hn{font-size:10px;color:var(--danger);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell .add{position:absolute;right:3px;top:2px;opacity:0;border:none;background:transparent;font-size:14px;padding:0 5px;color:var(--accent)}
+.cell:hover .add{opacity:1}
+.ci{font-size:11px;border-radius:4px;padding:1px 4px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--c);color:var(--fc,#fff)}
+.ci.due{background:#fff;color:var(--text);border:1px solid var(--c);border-left:4px solid var(--c)}
+.ci.start{background:#fff;color:var(--muted);border:1px dashed var(--c)}
+.ci.done{text-decoration:line-through;opacity:.6}
+.calwrap{display:grid;grid-template-columns:1fr 300px;gap:12px}
+.dlist .it{display:flex;gap:8px;padding:7px 4px;border-bottom:1px solid var(--line2);cursor:pointer;align-items:flex-start}
+.dlist .it:hover{background:#f8fafc}
+.dlist .it i{width:4px;align-self:stretch;border-radius:2px;background:var(--c);flex:none}
+/* gantt */
+.gwrap{overflow:auto;max-height:calc(100vh - 170px);background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.gantt{position:relative}
+.ghead{position:sticky;top:0;z-index:5;display:flex;background:#f8fafc;border-bottom:1px solid var(--line)}
+.gname{position:sticky;left:0;z-index:3;background:#fff;border-right:1px solid var(--line);flex:none;padding:0 8px;display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;font-size:13px}
+.ghead .gname{background:#f8fafc;z-index:6;font-size:12px;color:var(--muted);font-weight:600}
+.gtl{position:relative;flex:none}
+.gmon{height:22px;position:relative;border-bottom:1px solid var(--line2)}
+.gmon span,.gday span{position:absolute;top:0;font-size:11px;color:var(--muted);border-left:1px solid var(--line);padding-left:3px;height:100%;display:flex;align-items:center;overflow:hidden;white-space:nowrap}
+.gday{height:22px;position:relative}
+.gday span{justify-content:center;padding:0;border-left:1px solid var(--line2)}
+.gday span.we{color:#ef4444}
+.gbody{position:relative}
+.gover{position:absolute;top:0;bottom:0;z-index:0;pointer-events:none}
+.gover .wcol{position:absolute;top:0;bottom:0;background:#f3f4f6}
+.gover .tline{position:absolute;top:0;bottom:0;width:2px;background:#ef4444;opacity:.7}
+.grow{display:flex;height:32px;border-bottom:1px solid var(--line2);position:relative}
+.grow:hover .gname{background:#f8fafc}
+.grow.ghd{height:28px}.grow.ghd .gname{background:#eef2f7;font-weight:700}
+.grow.ctx .gname{color:var(--muted)}
+.gname .tt{font-weight:400}
+.gbar{position:absolute;top:8px;height:16px;border-radius:4px;background:var(--c);opacity:.35;z-index:1;cursor:pointer}
+.gbarw{position:absolute;top:8px;height:16px;z-index:1;cursor:pointer;border-radius:4px;overflow:hidden}
+.gbarw .bg{position:absolute;inset:0;background:var(--c);opacity:.4}
+.gbarw .pg{position:absolute;left:0;top:0;bottom:0;background:var(--c)}
+.gbarw.overdue{outline:2px solid var(--danger)}
+.gsum{position:absolute;top:12px;height:8px;background:#334155;z-index:1;cursor:pointer;border-radius:1px}
+.gsum:before,.gsum:after{content:"";position:absolute;bottom:-5px;border:5px solid transparent;border-top-color:#334155}
+.gsum:before{left:-1px;border-left-color:#334155}.gsum:after{right:-1px;border-right-color:#334155}
+.gms{position:absolute;top:9px;width:14px;height:14px;transform:rotate(45deg);background:var(--c);z-index:1;cursor:pointer;border:1px solid #fff}
+.glbl{position:absolute;top:8px;font-size:11px;white-space:nowrap;z-index:1;color:var(--text);pointer-events:none;line-height:16px}
+/* report */
+.rgrid{display:grid;grid-template-columns:340px 1fr;gap:12px}
+#r-out{min-height:520px;font-family:"BIZ UDGothic","MS Gothic",ui-monospace,monospace;font-size:13px;line-height:1.6}
+.fld{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);margin-bottom:10px}
+.fld input,.fld select,.fld textarea{color:var(--text);font-size:14px}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:none;border-radius:0;flex:1}
+.seg button.on{background:var(--accent);color:#fff}
+/* files */
+.drop{border:2px dashed #cbd5e1;border-radius:10px;padding:26px;text-align:center;color:var(--muted);background:#fbfcfe;margin-bottom:12px}
+.drop.hov{border-color:var(--accent);background:var(--accent2)}
+.ftab{width:100%;border-collapse:collapse}
+.ftab th,.ftab td{border-bottom:1px solid var(--line2);padding:7px 6px;text-align:left;font-size:13px}
+.ftab th{font-size:12px;color:var(--muted)}
+/* home */
+.hgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.li{display:flex;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--line2);cursor:pointer}
+.li:hover{background:#f8fafc}
+.li .dot{margin-left:2px}
+.li .grow1{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* settings */
+.tagtab td{padding:4px 6px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1e293b;color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;z-index:60;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
+#toast.on{opacity:1}
+@media (max-width:900px){.trow{grid-template-columns:1fr 70px 110px;}.trow>div:nth-child(4),.trow>div:nth-child(5){display:none}.calwrap,.rgrid{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
+@media print{header,.toolbar{display:none}}
+</style>
+</head>
+<body>
+<div id="lock">
+  <div class="lockbox">
+    <h1>🔒 PMスケジューラ</h1>
+    <div class="muted small" id="lk-sub"></div>
+    <form id="lk-form" autocomplete="off">
+      <input type="text" name="username" value="pm-scheduler" autocomplete="username" hidden>
+      <label for="lk-pw">マスターパスワード</label>
+      <input type="password" id="lk-pw" autocomplete="current-password" required>
+      <div id="lk-setup" hidden>
+        <div class="meter"><i id="lk-meter"></i></div>
+        <label for="lk-pw2">パスワード（確認）</label>
+        <input type="password" id="lk-pw2" autocomplete="new-password">
+        <p class="small muted">10文字以上。英大小文字・数字・記号を混ぜた長めのものを推奨します。<br><b>このパスワードを忘れるとデータは復元できません</b>（運営者含め誰にも解除できない設計です）。</p>
+      </div>
+      <div class="err" id="lk-err"></div>
+      <button class="pri" type="submit" id="lk-btn" style="width:100%;padding:9px">ロック解除</button>
+    </form>
+    <div class="foot">
+      <button type="button" class="sm" id="lk-restore">バックアップから復元</button>
+      <span class="sp"></span>
+      <button type="button" class="sm dan" id="lk-reset">全データ初期化</button>
+    </div>
+    <input type="file" id="lk-file" accept=".pmbak,application/json" hidden>
+  </div>
+</div>
+<div id="app" hidden>
+  <header>
+    <span class="brand">📋 PMスケジューラ</span>
+    <nav id="nav"></nav>
+    <span class="sp"></span>
+    <span class="si" id="saveind"></span>
+    <button class="sm lockbtn" data-act="lock">🔒 ロック</button>
+  </header>
+  <main id="view"></main>
+</div>
+<div id="modal-root"></div>
+<div id="toast"></div>
+<script>
+'use strict';
+(() => {
+// ================= utilities =================
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const ESCMAP = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESCMAP[c]);
+const pad = n => String(n).padStart(2, '0');
+const fmtD = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const ymd = s => { const [y, m, d] = s.split('-').map(Number); return [y, m - 1, d]; };
+const parseD = s => new Date(...ymd(s));
+const today = () => fmtD(new Date());
+const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return fmtD(d); };
+const diffDays = (a, b) => Math.round((Date.UTC(...ymd(b)) - Date.UTC(...ymd(a))) / 86400000);
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+const dow = s => parseD(s).getDay();
+const md = s => { const d = parseD(s); return `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})`; };
+const jpDate = s => { const d = parseD(s); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日(${WD[d.getDay()]})`; };
+const isDate = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+const isTime = s => typeof s === 'string' && /^\d{2}:\d{2}$/.test(s);
+const rand = n => crypto.getRandomValues(new Uint8Array(n));
+const uid = () => Array.from(rand(10), x => x.toString(16).padStart(2, '0')).join('');
+const b64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+const ub64 = s => { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+const fmtSize = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+const validColor = c => (typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c)) ? c : '#64748b';
+const fgOn = hex => { const c = validColor(hex); const r = parseInt(c.slice(1, 3), 16), g = parseInt(c.slice(3, 5), 16), b = parseInt(c.slice(5, 7), 16); return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#111827' : '#ffffff'; };
+const cvar = c => `--c:${validColor(c)};--fc:${fgOn(c)}`;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const ST = { todo: '未着手', doing: '進行中', hold: '保留', done: '完了' };
+const PALETTE = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#475569', '#ea580c'];
+const opt = (v, label, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(label)}</option>`;
+function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), ms); }
+async function copyText(s) {
+  try { await navigator.clipboard.writeText(s); return true; } catch (e) {
+    const ta = document.createElement('textarea'); ta.value = s; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e2) { /* ignore */ } ta.remove(); return ok;
+  }
+}
+function download(blob, name) {
+  const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 30000);
+}
+
+// ================= Japanese holidays =================
+const holCache = {};
+function holidays(y) {
+  if (holCache[y]) return holCache[y];
+  const h = {};
+  const set = (m, d, n) => { h[`${y}-${pad(m)}-${pad(d)}`] = n; };
+  const nthMon = (m, n) => { const w = new Date(y, m - 1, 1).getDay(); return 1 + ((1 - w + 7) % 7) + (n - 1) * 7; };
+  const k = y - 1980;
+  set(1, 1, '元日'); set(1, nthMon(1, 2), '成人の日'); set(2, 11, '建国記念の日');
+  if (y >= 2020) set(2, 23, '天皇誕生日');
+  set(3, Math.floor(20.8431 + 0.242194 * k - Math.floor(k / 4)), '春分の日');
+  set(4, 29, '昭和の日'); set(5, 3, '憲法記念日'); set(5, 4, 'みどりの日'); set(5, 5, 'こどもの日');
+  set(7, nthMon(7, 3), '海の日'); set(8, 11, '山の日'); set(9, nthMon(9, 3), '敬老の日');
+  set(9, Math.floor(23.2488 + 0.242194 * k - Math.floor(k / 4)), '秋分の日');
+  set(10, nthMon(10, 2), 'スポーツの日'); set(11, 3, '文化の日'); set(11, 23, '勤労感謝の日');
+  for (const d of Object.keys(h).sort()) { const mid = addDays(d, 1); if (h[addDays(d, 2)] && !h[mid] && dow(mid) !== 0) h[mid] = '国民の休日'; }
+  for (const d of Object.keys(h).sort()) { if (dow(d) === 0 && h[d] !== '振替休日') { let n = addDays(d, 1); while (h[n]) n = addDays(n, 1); h[n] = '振替休日'; } }
+  return (holCache[y] = h);
+}
+const holName = s => holidays(+s.slice(0, 4))[s] || '';
+const isOff = s => { const w = dow(s); return w === 0 || w === 6 || !!holName(s); };
+const nextBiz = s => { let n = addDays(s, 1); while (isOff(n)) n = addDays(n, 1); return n; };
+
+// ================= IndexedDB =================
+const DBN = 'pm-scheduler-secure', DBV = 1;
+let dbp = null;
+function db() {
+  if (!dbp) dbp = new Promise((res, rej) => {
+    const r = indexedDB.open(DBN, DBV);
+    r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv'); if (!d.objectStoreNames.contains('files')) d.createObjectStore('files'); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  return dbp;
+}
+async function idb(store, mode, fn) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const tx = d.transaction(store, mode); const r = fn(tx.objectStore(store));
+    tx.oncomplete = () => res(r ? r.result : undefined); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error || new Error('abort'));
+  });
+}
+const iget = (s, k) => idb(s, 'readonly', st => st.get(k));
+const iput = (s, k, v) => idb(s, 'readwrite', st => st.put(v, k));
+const idel = (s, k) => idb(s, 'readwrite', st => st.delete(k));
+const iclear = s => idb(s, 'readwrite', st => st.clear());
+const ikeys = s => idb(s, 'readonly', st => st.getAllKeys());
+
+// ================= crypto (AES-256-GCM, PBKDF2-SHA256) =================
+const TE = new TextEncoder(), TD = new TextDecoder();
+const ITER = 600000;
+async function deriveKek(pw, salt, iter) {
+  const base = await crypto.subtle.importKey('raw', TE.encode(pw.normalize('NFC')), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['wrapKey', 'unwrapKey']);
+}
+async function wrapDek(dek, pw) {
+  const salt = rand(16), iv = rand(12); const k = await deriveKek(pw, salt, ITER);
+  const wk = await crypto.subtle.wrapKey('raw', dek, k, { name: 'AES-GCM', iv, additionalData: TE.encode('pm-dek') });
+  return { v: 1, salt: b64(salt), iter: ITER, iv: b64(iv), wk: b64(wk) };
+}
+async function unwrapDek(meta, pw, extractable = false) {
+  const k = await deriveKek(pw, ub64(meta.salt), meta.iter);
+  return crypto.subtle.unwrapKey('raw', ub64(meta.wk), k, { name: 'AES-GCM', iv: ub64(meta.iv), additionalData: TE.encode('pm-dek') }, { name: 'AES-GCM', length: 256 }, extractable, ['encrypt', 'decrypt']);
+}
+async function encBytes(key, bytes, aad) { const iv = rand(12); const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: TE.encode(aad) }, key, bytes); return { iv, ct }; }
+const decBytes = (key, rec, aad) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: rec.iv, additionalData: TE.encode(aad) }, key, rec.ct);
+
+// ================= state =================
+let KEY = null, S = null;
+const defaultSettings = () => ({ name: '', weekStart: 1, lockMin: 10, lockOnHide: false, autoProgress: true, folderMode: 'helper', fileKeepDays: 0, maxFiles: 5 });
+const defaultState = () => ({ v: 1, tags: [], tasks: [], events: [], logs: [], files: [], settings: defaultSettings(), collapsed: {} });
+function migrate(s) {
+  const d = defaultState();
+  for (const k of Object.keys(d)) if (s[k] === undefined || s[k] === null) s[k] = d[k];
+  s.settings = Object.assign(defaultSettings(), s.settings || {});
+  for (const k of ['tags', 'tasks', 'events', 'logs', 'files']) if (!Array.isArray(s[k])) s[k] = [];
+  return s;
+}
+const UI = {
+  view: 'home', tagF: '', statusF: 'open', q: '',
+  calMonth: today().slice(0, 7), calSel: today(), calTag: '', calEv: true, calDue: true, calStart: false,
+  gTag: '', gHideDone: true, gAnc: true, gGroup: false, gZoom: 20, gFrom: '', gTo: '', gScroll: true,
+  rType: 'daily', rDate: today(), rFrom: today(), rTo: today(), rTag: '', rFmt: 'text', rNote: '', rOut: '',
+  rSec: { logs: true, done: true, doing: true, over: true, events: true, next: true },
+};
+
+// ---- save ----
+let saveTimer = null, saving = Promise.resolve(), dirty = false;
+const setInd = s => { const el = $('#saveind'); if (el) el.textContent = s; };
+function touch() { dirty = true; setInd('未保存…'); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500); }
+function saveNow() {
+  clearTimeout(saveTimer);
+  if (!dirty || !KEY || !S) return saving;
+  dirty = false; const key = KEY, json = JSON.stringify(S);
+  saving = saving.then(async () => { const r = await encBytes(key, TE.encode(json), 'main'); await iput('kv', 'main', r); setInd('🔐 暗号化保存済み'); })
+    .catch(e => { dirty = true; setInd('⚠ 保存エラー'); console.error(e); toast('保存に失敗しました: ' + e.message); });
+  return saving;
+}
+window.addEventListener('beforeunload', e => { if (dirty) { saveNow(); e.preventDefault(); e.returnValue = ''; } });
+
+// ================= index helpers =================
+let IX = null;
+function buildIndex() {
+  const byId = new Map(), kids = new Map(), tags = new Map();
+  for (const t of S.tags) tags.set(t.id, t);
+  for (const t of S.tasks) byId.set(t.id, t);
+  for (const t of S.tasks) { const p = t.parentId && byId.has(t.parentId) ? t.parentId : null; if (!kids.has(p)) kids.set(p, []); kids.get(p).push(t); }
+  for (const a of kids.values()) a.sort((x, y) => (x.order || 0) - (y.order || 0));
+  IX = { byId, kids, tags, eff: new Map(), prog: new Map(), span: new Map() };
+}
+const kidsOf = id => IX.kids.get(id) || [];
+const tagById = id => IX ? IX.tags.get(id) : S.tags.find(t => t.id === id);
+function ancestors(t) { const r = []; const seen = new Set([t.id]); let p = t.parentId && IX.byId.get(t.parentId); while (p && !seen.has(p.id)) { seen.add(p.id); r.unshift(p); p = p.parentId && IX.byId.get(p.parentId); } return r; }
+function effTags(t) { if (IX.eff.has(t.id)) return IX.eff.get(t.id); const s = new Set(t.tags || []); for (const a of ancestors(t)) (a.tags || []).forEach(x => s.add(x)); IX.eff.set(t.id, s); return s; }
+function prog(t, depth = 0) {
+  if (IX.prog.has(t.id)) return IX.prog.get(t.id);
+  const k = kidsOf(t.id); let v;
+  if (S.settings.autoProgress && k.length && depth < 60) v = Math.round(k.reduce((a, c) => a + prog(c, depth + 1), 0) / k.length);
+  else v = t.status === 'done' ? 100 : clamp(+t.progress || 0, 0, 100);
+  IX.prog.set(t.id, v); return v;
+}
+function taskColor(t, depth = 0) {
+  if (t.color) return validColor(t.color);
+  const tg = (t.tags || []).map(tagById).find(Boolean); if (tg) return validColor(tg.color);
+  const p = t.parentId && IX.byId.get(t.parentId); return p && depth < 60 ? taskColor(p, depth + 1) : '#64748b';
+}
+const pathOf = (t, self = true) => [...ancestors(t), ...(self ? [t] : [])].map(x => x.title).join(' ＞ ');
+const rootOf = t => ancestors(t)[0] || t;
+function descendants(id) { const out = []; const st = [...kidsOf(id)]; const seen = new Set(); while (st.length) { const t = st.pop(); if (seen.has(t.id)) continue; seen.add(t.id); out.push(t); st.push(...kidsOf(t.id)); } return out; }
+function matchTag(tags, tagId) { if (!tagId) return true; return tagId === '__none' ? tags.size === 0 : tags.has(tagId); }
+const tMatchTag = (t, tagId) => matchTag(effTags(t), tagId);
+function tagPills(t) { return (t.tags || []).map(tagById).filter(Boolean).map(g => `<span class="pill" style="${cvar(g.color)}">${esc(g.name)}</span>`).join(''); }
+function dueCls(t) { if (!isDate(t.due) || t.status === 'done') return ''; const d = diffDays(today(), t.due); return d < 0 ? 'over' : d <= 3 ? 'soon' : ''; }
+function tagOptions(sel, withNone = true, allLabel = 'すべてのタグ') { return opt('', allLabel, !sel) + S.tags.map(g => opt(g.id, g.name, sel === g.id)).join('') + (withNone ? opt('__none', '（タグなし）', sel === '__none') : ''); }
+function treeOrder(excludeId) {
+  const out = []; const ex = excludeId ? new Set([excludeId, ...descendants(excludeId).map(t => t.id)]) : new Set();
+  const walk = (pid, d) => { for (const t of kidsOf(pid)) { if (ex.has(t.id)) continue; out.push({ t, d }); if (d < 60) walk(t.id, d + 1); } };
+  walk(null, 0); return out;
+}
+
+// ================= folder open =================
+const cleanPath = p => String(p || '').trim().replace(/^"(.*)"$/, '$1').trim();
+function openFolder(path) {
+  path = cleanPath(path); if (!path) return;
+  if (S.settings.folderMode === 'copy') { copyText(path).then(ok => toast(ok ? 'パスをコピーしました。エクスプローラーのアドレス欄に貼り付けてください' : 'コピーできませんでした')); return; }
+  const a = document.createElement('a'); a.href = 'pmopen:' + encodeURIComponent(path); a.rel = 'noreferrer'; document.body.appendChild(a); a.click(); a.remove();
+  toast('フォルダを開いています… 反応がない場合は「設定」→フォルダ起動ヘルパーをご確認ください', 3500);
+}
+
+// ================= modal =================
+function openModal({ title, body, foot = '', wide = false }) {
+  const m = document.createElement('div'); m.className = 'mback';
+  m.innerHTML = `<div class="modal${wide ? ' wide' : ''}" role="dialog" aria-modal="true"><div class="mhead"><h3>${esc(title)}</h3><button class="x" data-close title="閉じる">×</button></div><div class="mbody">${body}</div><div class="mfoot">${foot}</div></div>`;
+  $('#modal-root').appendChild(m);
+  m.addEventListener('click', e => { if (e.target.closest('[data-close]')) m.remove(); });
+  setTimeout(() => { const f = m.querySelector('.mbody input:not([type=checkbox]):not([type=color]),.mbody textarea,.mbody select'); if (f) f.focus(); }, 0);
+  return m;
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { const ms = $$('#modal-root .mback'); if (ms.length) ms[ms.length - 1].remove(); } });
+const closeAllModals = () => { $('#modal-root').innerHTML = ''; };
+
+// ================= render core =================
+const VIEWS = [['home', '🏠 ホーム'], ['tasks', '✅ タスク'], ['cal', '📅 カレンダー'], ['gantt', '📊 ガント'], ['report', '📝 日報・週報'], ['files', '📁 ワーキングフォルダ'], ['settings', '⚙ 設定']];
+function render() {
+  if (!S) return;
+  const ae = document.activeElement; const key = ae && ae.dataset && ae.dataset.ui; let sel = null;
+  try { sel = key ? ae.selectionStart : null; } catch (e) { sel = null; }
+  const gw = $('.gwrap'); const gscroll = gw ? [gw.scrollLeft, gw.scrollTop] : null;
+  $('#nav').innerHTML = VIEWS.map(([k, l]) => `<button data-act="nav" data-v="${k}" class="${UI.view === k ? 'on' : ''}">${l}</button>`).join('');
+  buildIndex();
+  const v = $('#view');
+  const fn = { home: renderHome, tasks: renderTasks, cal: renderCal, gantt: renderGantt, report: renderReport, files: renderFiles, settings: renderSettings }[UI.view] || renderHome;
+  v.innerHTML = fn();
+  if (UI.view === 'gantt') afterGantt(gscroll);
+  if (UI.view === 'files') bindDrop();
+  if (key) { const n = $(`[data-ui="${key}"]`, v); if (n) { n.focus(); if (sel !== null) { try { n.setSelectionRange(sel, sel); } catch (e) { /* ignore */ } } } }
+}
+
+// ================= HOME =================
+function renderHome() {
+  const td = today(); const hn = holName(td);
+  const evs = dayItems(td).filter(x => x.kind === 'ev');
+  const open = S.tasks.filter(t => t.status !== 'done' && isDate(t.due));
+  const over = open.filter(t => t.due < td).sort((a, b) => a.due.localeCompare(b.due));
+  const soon = open.filter(t => t.due >= td && t.due <= addDays(td, 7)).sort((a, b) => a.due.localeCompare(b.due));
+  const roots = kidsOf(null).filter(t => t.status !== 'done');
+  const logs = [...S.logs].sort((a, b) => b.ts - a.ts).slice(0, 8);
+  const tli = t => `<div class="li" data-act="tEdit" data-id="${esc(t.id)}" style="${cvar(taskColor(t))}"><span class="dot"></span><span class="grow1">${esc(pathOf(t))}</span><span class="small ${dueCls(t)}">${md(t.due)}</span></div>`;
+  return `<div class="panel"><h2>${esc(jpDate(td))}${hn ? ` <span class="small over">${esc(hn)}</span>` : ''}　<span class="muted small">${esc(S.settings.name ? S.settings.name + ' さん' : '')}</span></h2>
+  <div class="row"><button class="pri" data-act="tNew">＋ 案件を追加</button><button data-act="evNew" data-d="${td}">＋ 予定を追加</button><button data-act="nav" data-v="report">📝 日報を作成</button></div></div>
+  <div class="hgrid">
+   <div class="panel"><h2>今日の予定</h2>${evs.length ? evs.map(x => evLine(x)).join('') : '<div class="muted small">予定はありません</div>'}</div>
+   <div class="panel"><h2>期限超過 <span class="over">${over.length}</span></h2>${over.length ? over.map(tli).join('') : '<div class="muted small">ありません</div>'}</div>
+   <div class="panel"><h2>締切が近いタスク（7日以内）</h2>${soon.length ? soon.map(tli).join('') : '<div class="muted small">ありません</div>'}</div>
+   <div class="panel"><h2>進行中の案件</h2>${roots.length ? roots.map(t => `<div class="li" data-act="tEdit" data-id="${esc(t.id)}" style="${cvar(taskColor(t))}"><span class="dot"></span><span class="grow1">${esc(t.title)}${tagPills(t)}</span><div class="bar" style="max-width:90px"><i style="width:${prog(t)}%"></i></div><span class="small">${prog(t)}%</span></div>`).join('') : '<div class="muted small">案件がありません</div>'}</div>
+   <div class="panel"><h2>最近の進捗記録</h2>${logs.length ? logs.map(l => `<div class="li" data-act="tEdit" data-id="${esc(l.taskId)}"><span class="small muted">${md(l.date)}</span><span class="grow1">${esc(l.path)}${l.text ? '：' + esc(l.text) : ''}</span><span class="small">${l.to}%</span></div>`).join('') : '<div class="muted small">まだ記録がありません</div>'}</div>
+  </div>`;
+}
+function evLine(x) {
+  const e = x.e; const time = e.allDay ? '終日' : `${e.startTime || ''}〜${e.endTime || ''}`;
+  return `<div class="li" data-act="evEdit" data-id="${esc(e.id)}" data-d="${x.occ}" style="${cvar(e.color)}"><span class="dot"></span><span class="small muted" style="width:86px">${esc(time)}</span><span class="grow1">${esc(e.title)}</span></div>`;
+}
+
+// ================= TASKS =================
+function renderTasks() {
+  const q = UI.q.trim().toLowerCase();
+  const stOK = t => UI.statusF === 'all' || (UI.statusF === 'open' ? t.status !== 'done' : t.status === UI.statusF);
+  const match = t => tMatchTag(t, UI.tagF) && stOK(t) && (!q || `${t.title} ${t.goal || ''} ${t.notes || ''} ${t.folder || ''}`.toLowerCase().includes(q));
+  const vm = new Map();
+  const vis = (t, d = 0) => { if (vm.has(t.id)) return vm.get(t.id); vm.set(t.id, false); const r = match(t) || (d < 60 && kidsOf(t.id).some(c => vis(c, d + 1))); vm.set(t.id, r); return r; };
+  const rows = [];
+  const walk = (pid, d) => {
+    for (const t of kidsOf(pid)) {
+      if (!vis(t)) continue;
+      const kids = kidsOf(t.id).filter(c => vis(c)); const col = !!S.collapsed[t.id] && !q;
+      const p = prog(t); const c = taskColor(t);
+      rows.push(`<div class="trow ${match(t) ? '' : 'ctx'} ${t.status === 'done' ? 'done' : ''} ${d === 0 ? 'root' : ''}" style="${cvar(c)}">
+        <div class="tname" style="padding-left:${8 + d * 20}px"><button class="tg ${kids.length ? '' : 'leaf'}" data-act="tToggle" data-id="${esc(t.id)}">${col ? '▸' : '▾'}</button><span class="dot"></span><span class="tt" data-act="tEdit" data-id="${esc(t.id)}" title="${esc(pathOf(t))}">${esc(t.title)}</span>${tagPills(t)}${t.goal ? `<span class="small muted" title="${esc(t.goal)}">🎯</span>` : ''}</div>
+        <div><span class="badge s-${esc(t.status)}">${esc(ST[t.status] || '')}</span></div>
+        <div class="tprog"><div class="bar"><i style="width:${p}%"></i></div><span>${p}%</span></div>
+        <div class="small">${isDate(t.due) ? `<span class="${dueCls(t)}">${md(t.due)}</span>` : '<span class="muted">—</span>'}${isDate(t.start) ? `<div class="muted" style="font-size:10px">開始 ${md(t.start)}</div>` : ''}</div>
+        <div class="tact"><button class="ic mv" data-act="tUp" data-id="${esc(t.id)}" title="上へ">↑</button><button class="ic mv" data-act="tDown" data-id="${esc(t.id)}" title="下へ">↓</button>${t.folder ? `<button class="ic" data-act="tFolder" data-id="${esc(t.id)}" title="${esc(t.folder)}">📂</button>` : ''}<button class="ic" data-act="tProg" data-id="${esc(t.id)}">進捗</button><button class="ic" data-act="tAdd" data-id="${esc(t.id)}" title="子タスクを追加">＋子</button></div>
+      </div>`);
+      if (!col) walk(t.id, d + 1);
+    }
+  };
+  walk(null, 0);
+  return `<div class="toolbar"><button class="pri" data-act="tNew">＋ 案件を追加</button>
+    <label>タグ<select data-ui="tagF">${tagOptions(UI.tagF)}</select></label>
+    <label>状態<select data-ui="statusF">${opt('open', '未完了のみ', UI.statusF === 'open')}${opt('all', 'すべて', UI.statusF === 'all')}${Object.entries(ST).map(([k, v]) => opt(k, v, UI.statusF === k)).join('')}</select></label>
+    <input type="search" placeholder="🔍 検索" data-ui="q" value="${esc(UI.q)}" style="width:180px">
+    <span class="sp"></span><button class="sm" data-act="tExpand">すべて展開</button><button class="sm" data-act="tCollapse">すべて折りたたむ</button></div>
+  <div class="tree"><div class="trow head"><div>件名</div><div>状態</div><div>進捗</div><div>締切</div><div style="text-align:right">操作</div></div>
+  ${rows.join('') || `<div class="empty">${S.tasks.length ? '条件に一致するタスクがありません' : '「＋ 案件を追加」から最初の案件を登録しましょう。<br>案件の中に子タスク・孫タスク…と何段階でも作成できます。'}</div>`}</div>`;
+}
+
+function taskModal(id, parentId) {
+  buildIndex();
+  const isNew = !id; const src = id && IX.byId.get(id); if (id && !src) return;
+  const par = parentId && IX.byId.get(parentId);
+  const t = isNew ? { id: uid(), parentId: parentId || null, title: '', tags: (!par && UI.tagF && UI.tagF !== '__none') ? [UI.tagF] : [], color: '', status: 'todo', progress: 0, start: '', due: '', goal: '', folder: '', notes: '', fields: [], order: Date.now(), created: Date.now() } : structuredClone(src);
+  const hasKids = !isNew && kidsOf(t.id).length > 0; const auto = S.settings.autoProgress && hasKids;
+  const parents = treeOrder(isNew ? null : t.id);
+  const tagPick = () => S.tags.map(g => `<label style="${cvar(g.color)}"><input type="checkbox" value="${esc(g.id)}"${(t.tags || []).includes(g.id) ? ' checked' : ''}><i></i>${esc(g.name)}</label>`).join('') || '<span class="small muted">タグはまだありません。下で作成できます</span>';
+  const logs = isNew ? [] : S.logs.filter(l => l.taskId === t.id).sort((a, b) => b.ts - a.ts);
+  const body = `<div class="grid2">
+    <label class="full">件名 *<input id="f-title" maxlength="200" placeholder="例：○○システム更改"></label>
+    <label>親タスク<select id="f-parent">${opt('', '（なし＝案件として登録）', !t.parentId)}${parents.map(({ t: p, d }) => opt(p.id, '　'.repeat(d) + p.title, p.id === t.parentId)).join('')}</select></label>
+    <label>ステータス<select id="f-status">${Object.entries(ST).map(([k, v]) => opt(k, v, t.status === k)).join('')}</select></label>
+    <label>開始日<input type="date" id="f-start"></label>
+    <label>締切（対応期日）<input type="date" id="f-due"></label>
+    <label>進捗（%）<input type="number" id="f-prog" min="0" max="100" step="5"${auto ? ' disabled' : ''}>${auto ? '<span class="small">子タスクから自動計算されます</span>' : ''}</label>
+    <label>表示色<span class="row"><input type="color" id="f-color"><span class="chk"><input type="checkbox" id="f-colorauto">自動（タグ/親の色）</span></span></label>
+    <div class="full fl-lbl">タグ（子タスクにも引き継がれます）<div class="tagpick" id="f-tags">${tagPick()}</div>
+      <div class="row"><input id="f-newtag" placeholder="新しいタグ名（例：○○関連、△△業務）" style="flex:1"><input type="color" id="f-newtagc" value="${PALETTE[S.tags.length % PALETTE.length]}"><button type="button" id="f-addtag" class="sm">タグを作成</button></div></div>
+    <label class="full">目標・ゴール<textarea id="f-goal" rows="2" placeholder="例：12月末までに本番移行完了、テスト消化率100%"></textarea></label>
+    <div class="full fl-lbl">作業フォルダ（パス）<span class="row"><input id="f-folder" style="flex:1" placeholder="例：C:\\Users\\you\\Documents\\案件A　または　\\\\server\\share\\案件A"><button type="button" class="sm" id="f-fopen">📂 開く</button><button type="button" class="sm" id="f-fcopy">コピー</button></span></div>
+    <div class="full fl-lbl">自由項目（KPI・目標値・担当者など自由に）<div id="f-fields"></div><div><button type="button" class="sm" id="f-addfield">＋ 項目を追加</button></div></div>
+    <label class="full">メモ<textarea id="f-notes" rows="3"></textarea></label>
+  </div>
+  ${isNew ? '' : `<div style="margin-top:12px"><b class="small">進捗履歴</b>${logs.length ? `<div class="loglist">${logs.map(l => `<div><span class="muted">${md(l.date)}</span><span>${esc(l.text || '（コメントなし）')}${l.fromStatus !== l.toStatus ? ` ［${esc(ST[l.fromStatus] || '')}→${esc(ST[l.toStatus] || '')}］` : ''}</span><span>${l.from}%→${l.to}%</span><button class="ic" data-dellog="${esc(l.id)}" title="この記録を削除">×</button></div>`).join('')}</div>` : '<div class="small muted">記録なし（「進捗」ボタンから記録できます）</div>'}</div>`}`;
+  const foot = `${isNew ? '' : '<button class="dan" id="f-del">削除</button><button id="f-addkid">＋ 子タスク</button><button id="f-prog2">進捗を記録</button>'}<span class="sp"></span><button data-close>キャンセル</button><button class="pri" id="f-save">保存</button>`;
+  const m = openModal({ title: isNew ? (par ? `子タスクを追加（親：${par.title}）` : '案件を追加') : 'タスクの編集', body, foot, wide: true });
+  const g = s => m.querySelector(s);
+  g('#f-title').value = t.title; g('#f-start').value = t.start || ''; g('#f-due').value = t.due || '';
+  g('#f-prog').value = auto ? prog(src) : (t.progress || 0); g('#f-goal').value = t.goal || ''; g('#f-folder').value = t.folder || ''; g('#f-notes').value = t.notes || '';
+  g('#f-color').value = t.color ? validColor(t.color) : (isNew ? (par ? taskColor(par) : PALETTE[0]) : taskColor(t)); g('#f-colorauto').checked = !t.color;
+  g('#f-color').addEventListener('input', () => { g('#f-colorauto').checked = false; });
+  const addField = (l = '', v = '') => { const r = document.createElement('div'); r.className = 'frow'; r.innerHTML = '<input class="fk" placeholder="項目名（例：目標値）" maxlength="60"><input class="fv" placeholder="値" maxlength="500"><button type="button" class="ic">×</button>'; r.querySelector('.fk').value = l; r.querySelector('.fv').value = v; r.querySelector('button').onclick = () => r.remove(); g('#f-fields').appendChild(r); };
+  (t.fields || []).forEach(f => addField(f.label, f.value));
+  g('#f-addfield').onclick = () => addField();
+  g('#f-addtag').onclick = () => {
+    const name = g('#f-newtag').value.trim(); if (!name) return;
+    const ex = S.tags.find(x => x.name === name); const checked = $$('#f-tags input:checked', m).map(x => x.value);
+    let tg = ex; if (!tg) { tg = { id: uid(), name, color: validColor(g('#f-newtagc').value) }; S.tags.push(tg); touch(); buildIndex(); }
+    t.tags = [...new Set([...checked, tg.id])]; g('#f-tags').innerHTML = tagPick(); g('#f-newtag').value = ''; g('#f-newtagc').value = PALETTE[S.tags.length % PALETTE.length];
+  };
+  g('#f-fopen').onclick = () => openFolder(g('#f-folder').value);
+  g('#f-fcopy').onclick = async () => toast(await copyText(cleanPath(g('#f-folder').value)) ? 'パスをコピーしました' : 'コピーできませんでした');
+  m.querySelectorAll('[data-dellog]').forEach(b => b.onclick = () => { if (!confirm('この進捗記録を削除しますか？')) return; S.logs = S.logs.filter(l => l.id !== b.dataset.dellog); touch(); b.parentElement.remove(); });
+  const collect = () => {
+    const title = g('#f-title').value.trim(); if (!title) { toast('件名を入力してください'); g('#f-title').focus(); return null; }
+    const start = g('#f-start').value, due = g('#f-due').value;
+    if (start && due && start > due) { toast('開始日が締切より後になっています'); return null; }
+    return { title, start, due, parentId: g('#f-parent').value || null, status: g('#f-status').value, progress: clamp(parseInt(g('#f-prog').value, 10) || 0, 0, 100),
+      color: g('#f-colorauto').checked ? '' : validColor(g('#f-color').value), tags: $$('#f-tags input:checked', m).map(x => x.value), goal: g('#f-goal').value.trim(), folder: cleanPath(g('#f-folder').value), notes: g('#f-notes').value,
+      fields: $$('.frow', m).map(r => ({ label: r.querySelector('.fk').value.trim(), value: r.querySelector('.fv').value.trim() })).filter(f => f.label || f.value) };
+  };
+  const doSave = () => {
+    const v = collect(); if (!v) return false;
+    const before = isNew ? null : { status: src.status, prog: prog(src) };
+    if (v.status === 'done' && !auto) v.progress = 100;
+    if (v.status === 'done' && t.status !== 'done') v.completedAt = today();
+    if (v.status !== 'done') v.completedAt = '';
+    if (!auto && v.progress > 0 && v.status === 'todo') v.status = 'doing';
+    Object.assign(t, v); t.updated = Date.now();
+    if (isNew) { const sib = S.tasks.filter(x => (x.parentId || null) === t.parentId); t.order = sib.reduce((a, x) => Math.max(a, x.order || 0), 0) + 1; S.tasks.push(t); }
+    else { const i = S.tasks.findIndex(x => x.id === t.id); S.tasks[i] = t; }
+    buildIndex();
+    if (before && (before.status !== t.status || before.prog !== prog(t))) addLog(t, before, '');
+    touch(); render(); return true;
+  };
+  g('#f-save').onclick = () => { if (doSave()) m.remove(); };
+  if (!isNew) {
+    g('#f-del').onclick = () => {
+      const ds = descendants(t.id); if (!confirm(`「${t.title}」${ds.length ? `とその配下のタスク ${ds.length} 件` : ''}を削除しますか？\n（進捗記録は日報・週報用に残ります）`)) return;
+      const del = new Set([t.id, ...ds.map(x => x.id)]); S.tasks = S.tasks.filter(x => !del.has(x.id));
+      S.events.forEach(e => { if (del.has(e.taskId)) e.taskId = ''; }); S.files.forEach(f => { if (del.has(f.taskId)) f.taskId = ''; });
+      touch(); m.remove(); render();
+    };
+    g('#f-addkid').onclick = () => { if (doSave()) { m.remove(); taskModal(null, t.id); } };
+    g('#f-prog2').onclick = () => { if (doSave()) { m.remove(); progressModal(t.id); } };
+  }
+}
+function addLog(t, before, text, date) {
+  buildIndex();
+  S.logs.push({ id: uid(), taskId: t.id, date: date || today(), ts: Date.now(), text, from: before.prog, to: prog(t), fromStatus: before.status, toStatus: t.status, path: pathOf(t), root: rootOf(t).title, tags: [...effTags(t)] });
+}
+function progressModal(id) {
+  buildIndex(); const t = IX.byId.get(id); if (!t) return;
+  const auto = S.settings.autoProgress && kidsOf(id).length > 0; const cur = prog(t);
+  const m = openModal({ title: '進捗を記録', body: `<div class="small muted" style="margin-bottom:8px">${esc(pathOf(t))}</div><div class="grid2">
+    <label>日付<input type="date" id="p-date"></label>
+    <label>ステータス<select id="p-status">${Object.entries(ST).map(([k, v]) => opt(k, v, t.status === k)).join('')}</select></label>
+    <label class="full">進捗 <b id="p-val">${cur}%</b>${auto ? '（子タスクから自動計算）' : ''}<input type="range" id="p-prog" min="0" max="100" step="5"${auto ? ' disabled' : ''}></label>
+    <label class="full">作業内容・コメント（日報・週報に掲載されます）<textarea id="p-text" rows="4" placeholder="例：要件定義書の第3章をレビュー、指摘5件を反映"></textarea></label></div>`,
+    foot: '<button data-close>キャンセル</button><button class="pri" id="p-save">記録する</button>' });
+  const g = s => m.querySelector(s);
+  g('#p-date').value = today(); g('#p-prog').value = cur;
+  g('#p-prog').oninput = () => { g('#p-val').textContent = g('#p-prog').value + '%'; };
+  g('#p-status').onchange = () => { if (g('#p-status').value === 'done' && !auto) { g('#p-prog').value = 100; g('#p-val').textContent = '100%'; } };
+  setTimeout(() => g('#p-text').focus(), 10);
+  g('#p-save').onclick = () => {
+    const date = g('#p-date').value || today(); const before = { status: t.status, prog: cur };
+    let st = g('#p-status').value; let p = auto ? t.progress : clamp(+g('#p-prog').value, 0, 100);
+    if (!auto && p > 0 && st === 'todo') st = 'doing';
+    if (st === 'done' && t.status !== 'done') t.completedAt = date; if (st !== 'done') t.completedAt = '';
+    if (st === 'done' && !auto) p = 100;
+    t.status = st; t.progress = p; t.updated = Date.now();
+    addLog(t, before, g('#p-text').value.trim(), date); touch(); m.remove(); render(); toast('進捗を記録しました');
+  };
+}
+function moveTask(id, dir) {
+  const t = IX.byId.get(id); if (!t) return; const sib = kidsOf(t.parentId && IX.byId.has(t.parentId) ? t.parentId : null);
+  const i = sib.indexOf(t); const j = i + dir; if (j < 0 || j >= sib.length) return;
+  sib.forEach((x, k) => { x.order = k; }); [sib[i].order, sib[j].order] = [sib[j].order, sib[i].order]; touch(); render();
+}
+
+// ================= CALENDAR =================
+function occurrences(e, from, to) {
+  const out = []; if (!isDate(e.date)) return out;
+  const span = isDate(e.endDate) && e.endDate > e.date ? diffDays(e.date, e.endDate) : 0;
+  const rFrom = addDays(from, -span); const skip = new Set(e.skip || []);
+  const until = isDate(e.until) && e.until < to ? e.until : to;
+  const push = d => { if (d >= rFrom && d <= to && !skip.has(d)) out.push(d); };
+  const rep = e.repeat || 'none';
+  if (rep === 'none') { push(e.date); return out; }
+  if (rep === 'monthly') {
+    const [y, mo, dd] = ymd(e.date);
+    for (let k = 0; k < 600; k++) { const dt = new Date(y, mo + k, dd); if (dt.getDate() !== dd) continue; const s = fmtD(dt); if (s > until) break; push(s); }
+    return out;
+  }
+  let d = e.date; const step = rep === 'weekly' ? 7 : 1;
+  if (d < rFrom) { const k = Math.floor(diffDays(d, rFrom) / step); d = addDays(d, k * step); }
+  for (let n = 0; d <= until && n < 1000; n++) { if (!(rep === 'weekdays' && isOff(d))) push(d); d = addDays(d, step); }
+  return out;
+}
+function evTags(e) { const s = new Set(e.tags || []); const t = e.taskId && IX.byId.get(e.taskId); if (t) effTags(t).forEach(x => s.add(x)); return s; }
+function calItems(from, to, tag, opts = { ev: true, due: true, start: false }) {
+  const map = new Map(); const add = (d, it) => { if (d < from || d > to) return; if (!map.has(d)) map.set(d, []); map.get(d).push(it); };
+  if (opts.ev) for (const e of S.events) {
+    if (!matchTag(evTags(e), tag)) continue;
+    const span = isDate(e.endDate) && e.endDate > e.date ? diffDays(e.date, e.endDate) : 0;
+    for (const o of occurrences(e, from, to)) for (let i = 0; i <= span; i++) add(addDays(o, i), { kind: 'ev', e, occ: o, sort: e.allDay || span ? '00' : (e.startTime || '99') });
+  }
+  for (const t of S.tasks) {
+    if (!tMatchTag(t, tag)) continue;
+    if (opts.due && isDate(t.due)) add(t.due, { kind: 'due', t, sort: 'zz' });
+    if (opts.start && isDate(t.start)) add(t.start, { kind: 'start', t, sort: 'zy' });
+  }
+  for (const a of map.values()) a.sort((x, y) => x.sort.localeCompare(y.sort));
+  return map;
+}
+const dayItems = d => calItems(d, d, '', { ev: true, due: true }).get(d) || [];
+function renderCal() {
+  const [y, mo] = UI.calMonth.split('-').map(Number); const first = fmtD(new Date(y, mo - 1, 1));
+  const ws = +S.settings.weekStart || 0; const gs = addDays(first, -((dow(first) - ws + 7) % 7)); const ge = addDays(gs, 41);
+  const items = calItems(gs, ge, UI.calTag, { ev: UI.calEv, due: UI.calDue, start: UI.calStart }); const td = today();
+  let cells = '';
+  for (let i = 0; i < 7; i++) cells += `<div class="wd">${WD[(ws + i) % 7]}</div>`;
+  for (let i = 0; i < 42; i++) {
+    const d = addDays(gs, i); const w = dow(d); const hn = holName(d); const its = items.get(d) || [];
+    const cls = ['cell', d.slice(0, 7) !== UI.calMonth ? 'out' : '', w === 0 ? 'sun' : '', w === 6 ? 'sat' : '', hn ? 'hol' : '', d === td ? 'today' : '', d === UI.calSel ? 'sel' : ''].join(' ');
+    const shown = its.slice(0, 4).map(x => chip(x)).join('');
+    cells += `<div class="${cls}" data-act="calSel" data-d="${d}"><div class="dn"><b>${+d.slice(8)}</b>${hn ? `<span class="hn">${esc(hn)}</span>` : ''}</div><button class="add" data-act="evNew" data-d="${d}" title="予定を追加">＋</button>${shown}${its.length > 4 ? `<div class="small muted">他 ${its.length - 4} 件</div>` : ''}</div>`;
+  }
+  const sel = UI.calSel; const sitems = calItems(sel, sel, UI.calTag, { ev: UI.calEv, due: UI.calDue, start: UI.calStart }).get(sel) || [];
+  const prev = fmtD(new Date(y, mo - 2, 1)).slice(0, 7), next = fmtD(new Date(y, mo, 1)).slice(0, 7);
+  return `<div class="toolbar"><button data-act="calGo" data-m="${prev}">‹</button><b style="min-width:100px;text-align:center">${y}年${mo}月</b><button data-act="calGo" data-m="${next}">›</button><button class="sm" data-act="calGo" data-m="${td.slice(0, 7)}">今日</button>
+    <label>タグ<select data-ui="calTag">${tagOptions(UI.calTag)}</select></label>
+    <label><input type="checkbox" data-ui="calEv"${UI.calEv ? ' checked' : ''}>予定</label><label><input type="checkbox" data-ui="calDue"${UI.calDue ? ' checked' : ''}>締切</label><label><input type="checkbox" data-ui="calStart"${UI.calStart ? ' checked' : ''}>開始日</label>
+    <span class="sp"></span><button class="pri" data-act="evNew" data-d="${sel}">＋ 予定を追加</button></div>
+  <div class="calwrap"><div class="calgrid">${cells}</div>
+  <div class="panel dlist"><h2>${esc(jpDate(sel))}${holName(sel) ? ` <span class="small over">${esc(holName(sel))}</span>` : ''}</h2>
+   ${sitems.length ? sitems.map(x => x.kind === 'ev' ? `<div class="it" data-act="evEdit" data-id="${esc(x.e.id)}" data-d="${x.occ}" style="${cvar(x.e.color)}"><i></i><div><div>${esc(x.e.title)}</div><div class="small muted">${x.e.allDay ? '終日' : esc((x.e.startTime || '') + '〜' + (x.e.endTime || ''))}${x.e.repeat && x.e.repeat !== 'none' ? '　🔁' : ''}${x.e.notes ? '　' + esc(x.e.notes.slice(0, 40)) : ''}</div></div></div>`
+    : `<div class="it" data-act="tEdit" data-id="${esc(x.t.id)}" style="${cvar(taskColor(x.t))}"><i></i><div><div>${x.kind === 'due' ? '⏰ 締切：' : '▶ 開始：'}${esc(x.t.title)}</div><div class="small muted">${esc(pathOf(x.t, false) || '案件')}　<span class="badge s-${esc(x.t.status)}">${esc(ST[x.t.status] || '')}</span> ${prog(x.t)}%</div></div></div>`).join('') : '<div class="muted small">予定・締切はありません</div>'}
+   <div style="margin-top:10px"><button class="sm" data-act="evNew" data-d="${sel}">＋ この日に予定を追加</button></div></div></div>`;
+}
+function chip(x) {
+  if (x.kind === 'ev') { const e = x.e; return `<div class="ci" style="${cvar(e.color)}" data-act="evEdit" data-id="${esc(e.id)}" data-d="${x.occ}" title="${esc(e.title)}">${!e.allDay && e.startTime ? esc(e.startTime) + ' ' : ''}${esc(e.title)}</div>`; }
+  const t = x.t; return `<div class="ci ${x.kind} ${t.status === 'done' ? 'done' : ''}" style="${cvar(taskColor(t))}" data-act="tEdit" data-id="${esc(t.id)}" title="${esc(pathOf(t))}">${x.kind === 'due' ? '⏰' : '▶'}${esc(t.title)}</div>`;
+}
+function eventModal(id, date, occ) {
+  buildIndex();
+  const isNew = !id; const src = id && S.events.find(e => e.id === id); if (id && !src) return;
+  const e = isNew ? { id: uid(), title: '', date: date || today(), endDate: '', allDay: false, startTime: '10:00', endTime: '11:00', repeat: 'none', until: '', color: PALETTE[0], tags: [], taskId: '', notes: '', skip: [] } : structuredClone(src);
+  const rep = e.repeat && e.repeat !== 'none';
+  const body = `<div class="grid2">
+   <label class="full">タイトル *<input id="e-title" maxlength="200" placeholder="例：定例会議"></label>
+   <label>日付<input type="date" id="e-date"></label><label>終了日（複数日の場合）<input type="date" id="e-end"></label>
+   <label class="chk full"><input type="checkbox" id="e-allday">終日</label>
+   <label>開始時刻<input type="time" id="e-st"></label><label>終了時刻<input type="time" id="e-et"></label>
+   <label>繰り返し<select id="e-rep">${[['none', 'なし'], ['daily', '毎日'], ['weekdays', '平日（土日祝除く）'], ['weekly', '毎週'], ['monthly', '毎月']].map(([k, v]) => opt(k, v, (e.repeat || 'none') === k)).join('')}</select></label>
+   <label>繰り返し終了日<input type="date" id="e-until"></label>
+   <label>表示色<input type="color" id="e-color"></label>
+   <label>関連タスク<select id="e-task">${opt('', '（なし）', !e.taskId)}${treeOrder().map(({ t, d }) => opt(t.id, '　'.repeat(d) + t.title, t.id === e.taskId)).join('')}</select></label>
+   <div class="full fl-lbl">タグ<div class="tagpick" id="e-tags">${S.tags.map(g => `<label style="${cvar(g.color)}"><input type="checkbox" value="${esc(g.id)}"${(e.tags || []).includes(g.id) ? ' checked' : ''}><i></i>${esc(g.name)}</label>`).join('') || '<span class="small muted">タグなし</span>'}</div></div>
+   <label class="full">メモ<textarea id="e-notes" rows="3"></textarea></label></div>
+   ${(e.skip || []).length ? `<div class="small muted">除外した回：${e.skip.map(md).join('、')}</div>` : ''}`;
+  const foot = `${isNew ? '' : `<button class="dan" id="e-del">${rep ? 'すべての回を削除' : '削除'}</button>${rep && occ ? `<button class="dan" id="e-skip">この回（${md(occ)}）のみ削除</button>` : ''}`}<span class="sp"></span><button data-close>キャンセル</button><button class="pri" id="e-save">保存</button>`;
+  const m = openModal({ title: isNew ? '予定を追加' : '予定の編集', body, foot, wide: true });
+  const g = s => m.querySelector(s);
+  g('#e-title').value = e.title; g('#e-date').value = e.date; g('#e-end').value = e.endDate || ''; g('#e-allday').checked = !!e.allDay;
+  g('#e-st').value = e.startTime || ''; g('#e-et').value = e.endTime || ''; g('#e-until').value = e.until || ''; g('#e-color').value = validColor(e.color); g('#e-notes').value = e.notes || '';
+  const sync = () => { g('#e-st').disabled = g('#e-et').disabled = g('#e-allday').checked; }; g('#e-allday').onchange = sync; sync();
+  g('#e-save').onclick = () => {
+    const title = g('#e-title').value.trim(); const dt = g('#e-date').value; if (!title || !isDate(dt)) { toast('タイトルと日付を入力してください'); return; }
+    const end = g('#e-end').value; if (end && end < dt) { toast('終了日が開始日より前です'); return; }
+    const st = g('#e-st').value, et = g('#e-et').value;
+    Object.assign(e, { title, date: dt, endDate: end && end > dt ? end : '', allDay: g('#e-allday').checked, startTime: isTime(st) ? st : '', endTime: isTime(et) ? et : '', repeat: g('#e-rep').value, until: g('#e-until').value, color: validColor(g('#e-color').value), taskId: g('#e-task').value, tags: $$('#e-tags input:checked', m).map(x => x.value), notes: g('#e-notes').value });
+    if (isNew) S.events.push(e); else S.events[S.events.findIndex(x => x.id === e.id)] = e;
+    touch(); m.remove(); render();
+  };
+  if (!isNew) {
+    g('#e-del').onclick = () => { if (!confirm(`「${e.title}」を削除しますか？`)) return; S.events = S.events.filter(x => x.id !== e.id); touch(); m.remove(); render(); };
+    const sk = g('#e-skip'); if (sk) sk.onclick = () => { src.skip = [...new Set([...(src.skip || []), occ])]; touch(); m.remove(); render(); };
+  }
+}
+
+// ================= GANTT =================
+function spanOf(t, depth = 0) {
+  if (IX.span.has(t.id)) return IX.span.get(t.id);
+  let s = isDate(t.start) ? t.start : (isDate(t.due) ? t.due : ''), e = isDate(t.due) ? t.due : s, own = !!s, sum = false;
+  if (!own && depth < 60) for (const c of kidsOf(t.id)) { const cs = spanOf(c, depth + 1); if (!cs.s) continue; if (!s || cs.s < s) s = cs.s; if (!e || cs.e > e) e = cs.e; sum = true; }
+  const r = { s, e, own, sum, ms: own && !isDate(t.start) }; IX.span.set(t.id, r); return r;
+}
+function ganttRows(matchFn) {
+  const vm = new Map(); const rows = [];
+  const vis = (t, d = 0) => { if (vm.has(t.id)) return vm.get(t.id); vm.set(t.id, false); const r = matchFn(t) || (UI.gAnc && d < 60 && kidsOf(t.id).some(c => vis(c, d + 1))); vm.set(t.id, r); return r; };
+  const walk = (pid, d) => { for (const t of kidsOf(pid)) { if (UI.gAnc ? vis(t) : true) { const m = matchFn(t); if (m || UI.gAnc) rows.push({ t, d, ctx: !m }); } if (d < 60) walk(t.id, d + 1); } };
+  walk(null, 0); return rows;
+}
+const NAMEW = 300;
+function renderGantt() {
+  const base = t => !(UI.gHideDone && t.status === 'done');
+  let rows = [];
+  if (UI.gGroup && !UI.gTag) {
+    for (const g of [...S.tags, { id: '__none', name: 'タグなし', color: '#94a3b8' }]) {
+      const r = ganttRows(t => base(t) && tMatchTag(t, g.id)); if (r.length) rows.push({ head: g }, ...r);
+    }
+  } else rows = ganttRows(t => base(t) && tMatchTag(t, UI.gTag));
+  const td = today();
+  let from = isDate(UI.gFrom) ? UI.gFrom : '', to = isDate(UI.gTo) ? UI.gTo : '';
+  if (!from || !to) {
+    let mn = '', mx = ''; for (const r of rows) { if (!r.t) continue; const s = spanOf(r.t); if (!s.s) continue; if (!mn || s.s < mn) mn = s.s; if (!mx || s.e > mx) mx = s.e; }
+    if (!from) from = addDays(mn && mn < td ? mn : td, -7); if (!to) to = addDays(mx && mx > td ? mx : td, 21);
+  }
+  if (to < from) to = addDays(from, 30);
+  let days = diffDays(from, to) + 1; if (days < 30) { to = addDays(from, 29); days = 30; } if (days > 1100) { days = 1100; to = addDays(from, 1099); }
+  const W = clamp(+UI.gZoom || 20, 4, 48); const width = days * W;
+  // header
+  let mon = '', dayh = '', over = '';
+  let cur = from; while (cur <= to) { const [yy, mm] = ymd(cur); const nm = fmtD(new Date(yy, mm + 1, 1)); const endM = nm > to ? addDays(to, 1) : nm; const x = diffDays(from, cur) * W; const w = diffDays(cur, endM) * W; mon += `<span style="left:${x}px;width:${w}px">${yy}年${mm + 1}月</span>`; cur = nm; }
+  for (let i = 0; i < days; i++) {
+    const d = addDays(from, i); const off = isOff(d);
+    if (W >= 16) dayh += `<span class="${off ? 'we' : ''}" style="left:${i * W}px;width:${W}px" title="${esc(holName(d))}">${+d.slice(8)}</span>`;
+    else if (W >= 8 && dow(d) === 1) dayh += `<span style="left:${i * W}px;width:${W * 7}px;justify-content:flex-start;padding-left:2px">${+d.slice(5, 7)}/${+d.slice(8)}</span>`;
+    if (off && W >= 6) over += `<div class="wcol" style="left:${i * W}px;width:${W}px"></div>`;
+  }
+  if (td >= from && td <= to) over += `<div class="tline" style="left:${diffDays(from, td) * W + W / 2 - 1}px" title="今日"></div>`;
+  const body = rows.map(r => {
+    if (r.head) return `<div class="grow ghd"><div class="gname" style="width:${NAMEW}px"><span class="pill" style="${cvar(r.head.color)};margin:0">${esc(r.head.name)}</span></div><div class="gtl" style="width:${width}px"></div></div>`;
+    const t = r.t; const s = spanOf(t); const c = taskColor(t); const p = prog(t); let bar = '';
+    if (s.s && s.e >= from && s.s <= to) {
+      const a = s.s < from ? from : s.s, b = s.e > to ? to : s.e; const x = diffDays(from, a) * W; const w = (diffDays(a, b) + 1) * W;
+      const lbl = `<span class="glbl" style="left:${x + w + 5}px">${esc(t.title)}　${p}%${isDate(t.due) && !s.ms ? '' : ''}</span>`;
+      if (s.sum) bar = `<div class="gsum" data-act="tEdit" data-id="${esc(t.id)}" style="left:${x}px;width:${w}px" title="${esc(pathOf(t))}（配下タスクの期間）"></div>${lbl}`;
+      else if (s.ms) bar = `<div class="gms" data-act="tEdit" data-id="${esc(t.id)}" style="${cvar(c)};left:${x + W / 2 - 7}px" title="${esc(t.title)} 締切 ${md(s.e)}"></div><span class="glbl" style="left:${x + W / 2 + 12}px">${esc(t.title)}（締切 ${md(s.e)}）</span>`;
+      else bar = `<div class="gbarw ${dueCls(t) === 'over' ? 'overdue' : ''}" data-act="tEdit" data-id="${esc(t.id)}" style="${cvar(c)};left:${x}px;width:${w}px" title="${esc(pathOf(t))}\n${md(s.s)}〜${md(s.e)}　${p}%"><div class="bg"></div><div class="pg" style="width:${p}%"></div></div>${lbl}`;
+    }
+    return `<div class="grow ${r.ctx ? 'ctx' : ''}" style="${cvar(c)}"><div class="gname" style="width:${NAMEW}px;padding-left:${8 + r.d * 16}px"><span class="dot"></span><span class="tt" data-act="tEdit" data-id="${esc(t.id)}" title="${esc(pathOf(t))}">${esc(t.title)}</span>${s.s ? '' : '<span class="small muted">（期日未設定）</span>'}</div><div class="gtl" style="width:${width}px">${bar}</div></div>`;
+  }).join('');
+  return `<div class="toolbar"><label>タグで絞り込み<select data-ui="gTag">${tagOptions(UI.gTag, true, 'すべて')}</select></label>
+   <label title="タグ指定なしのとき、タグごとに見出しを付けて並べます"><input type="checkbox" data-ui="gGroup"${UI.gGroup ? ' checked' : ''}${UI.gTag ? ' disabled' : ''}>タグ別にグループ表示</label>
+   <label><input type="checkbox" data-ui="gAnc"${UI.gAnc ? ' checked' : ''}>親タスクも表示</label>
+   <label><input type="checkbox" data-ui="gHideDone"${UI.gHideDone ? ' checked' : ''}>完了を隠す</label>
+   <label>表示幅<select data-ui="gZoom">${[[6, '月'], [12, '週'], [24, '日'], [36, '詳細']].map(([v, l]) => opt(v, l, +UI.gZoom === v)).join('')}</select></label>
+   <label>期間<input type="date" data-ui="gFrom" value="${esc(UI.gFrom)}">〜<input type="date" data-ui="gTo" value="${esc(UI.gTo)}"></label><button class="sm" data-act="gReset">自動</button>
+   <span class="sp"></span><button class="sm" data-act="gToday">今日へ</button></div>
+  ${rows.length ? `<div class="gwrap"><div class="gantt" style="width:${NAMEW + width}px" data-from="${from}" data-w="${W}">
+   <div class="ghead"><div class="gname" style="width:${NAMEW}px">タスク（${rows.filter(r => r.t).length}件）</div><div class="gtl" style="width:${width}px"><div class="gmon">${mon}</div><div class="gday">${dayh}</div></div></div>
+   <div class="gbody"><div class="gover" style="left:${NAMEW}px;width:${width}px">${over}</div>${body}</div></div></div>
+   <div class="small muted" style="margin-top:6px">■ 棒：開始日〜締切（濃い部分＝進捗）　◆：締切のみ設定　━：配下タスクの期間（親タスクに期日がない場合）　赤枠：期限超過　バーをクリックで編集</div>`
+    : '<div class="panel empty">表示するタスクがありません。タスクに開始日や締切を設定するとガントチャートに表示されます。</div>'}`;
+}
+function afterGantt(prev) {
+  const gw = $('.gwrap'); const g = $('.gantt'); if (!gw || !g) return;
+  if (UI.gScroll) { UI.gScroll = false; const x = diffDays(g.dataset.from, today()) * (+g.dataset.w) - 140; gw.scrollLeft = Math.max(0, x); }
+  else if (prev) { gw.scrollLeft = prev[0]; gw.scrollTop = prev[1]; }
+}
+
+// ================= REPORT =================
+function weekStartOf(d) { const ws = +S.settings.weekStart || 0; return addDays(d, -((dow(d) - ws + 7) % 7)); }
+function genReport() {
+  buildIndex();
+  const tag = UI.rTag, mdf = UI.rFmt === 'md', type = UI.rType, base = isDate(UI.rDate) ? UI.rDate : today(); const td = today();
+  let from, to, nFrom, nTo, title, curL, nextL;
+  if (type === 'daily') { from = to = base; nFrom = nTo = nextBiz(base); title = '日報'; curL = '本日'; nextL = `次営業日（${md(nFrom)}）`; }
+  else if (type === 'weekly') { from = weekStartOf(base); to = addDays(from, 6); nFrom = addDays(from, 7); nTo = addDays(nFrom, 6); title = '週報'; curL = '今週'; nextL = `来週（${md(nFrom)}〜${md(nTo)}）`; }
+  else { from = isDate(UI.rFrom) ? UI.rFrom : base; to = isDate(UI.rTo) && UI.rTo >= from ? UI.rTo : from; nFrom = addDays(to, 1); nTo = addDays(to, 7); title = '業務報告'; curL = '期間中'; nextL = `今後1週間（${md(nFrom)}〜${md(nTo)}）`; }
+  const multi = from !== to; const tg = tag && tag !== '__none' ? tagById(tag) : null;
+  const L = []; const H = s => { L.push(''); L.push(mdf ? `## ${s}` : `■ ${s}`); };
+  const B = (s, lv = 0) => L.push(mdf ? `${'  '.repeat(lv)}- ${s}` : `${'　'.repeat(lv)}・${s}`);
+  const G = s => L.push(mdf ? `**${s}**` : `［${s}］`);
+  const none = () => B('特になし');
+  const tagsOfLog = l => { const t = IX.byId.get(l.taskId); return t ? effTags(t) : new Set(l.tags || []); };
+  const period = multi ? `${jpDate(from)}〜${jpDate(to)}` : jpDate(from);
+  L.push(mdf ? `# ${title}　${period}` : `【${title}】${period}`);
+  if (S.settings.name) L.push(`報告者：${S.settings.name}`);
+  if (tag) L.push(`対象：${tg ? tg.name : 'タグなしの業務'}`);
+  const sub = t => { const a = ancestors(t); return a.length ? [...a.slice(1), t].map(x => x.title).join(' ＞ ') : '（案件全体）'; };
+  const rootT = t => rootOf(t).title;
+  const dueStr = t => isDate(t.due) ? `締切 ${md(t.due)}` : '';
+  if (UI.rSec.logs) {
+    H(`${curL}の実施内容`);
+    const logs = S.logs.filter(l => l.date >= from && l.date <= to && matchTag(tagsOfLog(l), tag)).sort((a, b) => a.date.localeCompare(b.date) || a.ts - b.ts);
+    if (!logs.length) none();
+    const grp = new Map(); for (const l of logs) { const t = IX.byId.get(l.taskId); const k = t ? rootT(t) : (l.root || '（削除済み）'); if (!grp.has(k)) grp.set(k, []); grp.get(k).push(l); }
+    for (const [k, ls] of grp) {
+      G(k);
+      for (const l of ls) {
+        const t = IX.byId.get(l.taskId); const name = t ? sub(t) : (l.path.split(' ＞ ').slice(1).join(' ＞ ') || '（案件全体）');
+        const chg = []; if (l.from !== l.to) chg.push(`進捗 ${l.from}%→${l.to}%`); if (l.fromStatus !== l.toStatus) chg.push(`${ST[l.fromStatus] || ''}→${ST[l.toStatus] || ''}`);
+        B(`${multi ? md(l.date) + ' ' : ''}${name}${l.text ? '：' + l.text.replace(/\s*\n\s*/g, ' / ') : ''}${chg.length ? `（${chg.join('、')}）` : ''}`);
+      }
+    }
+  }
+  if (UI.rSec.done) {
+    H(`${curL}完了したタスク`);
+    const ds = S.tasks.filter(t => t.status === 'done' && isDate(t.completedAt) && t.completedAt >= from && t.completedAt <= to && tMatchTag(t, tag));
+    ds.length ? ds.forEach(t => B(`${pathOf(t)}${multi ? `（${md(t.completedAt)}完了）` : ''}`)) : none();
+  }
+  if (UI.rSec.doing) {
+    H('進行中のタスク');
+    const ds = S.tasks.filter(t => (t.status === 'doing' || t.status === 'hold') && tMatchTag(t, tag)).sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
+    ds.length ? ds.forEach(t => B(`${pathOf(t)}　${prog(t)}%${t.status === 'hold' ? '［保留］' : ''}${dueStr(t) ? '　' + dueStr(t) : ''}`)) : none();
+  }
+  if (UI.rSec.over) {
+    const ref = to < td ? addDays(to, 1) : td;
+    const ds = S.tasks.filter(t => t.status !== 'done' && isDate(t.due) && t.due < ref && tMatchTag(t, tag)).sort((a, b) => a.due.localeCompare(b.due));
+    H('期限超過・要対応'); ds.length ? ds.forEach(t => B(`${pathOf(t)}　${dueStr(t)}（${diffDays(t.due, ref) }日超過）　${prog(t)}%`)) : none();
+  }
+  const evLines = (a, b) => {
+    const m = calItems(a, b, tag, { ev: true, due: false }); const out = [];
+    for (const [d, its] of [...m.entries()].sort((x, y) => x[0].localeCompare(y[0]))) for (const x of its) { if (x.occ !== d && !(d === a)) continue; const e = x.e; out.push(`${a !== b ? md(d) + ' ' : ''}${e.allDay ? '終日' : `${e.startTime || ''}${e.endTime ? '〜' + e.endTime : ''}`} ${e.title}`); }
+    return out;
+  };
+  if (UI.rSec.events) { H(`${curL}の予定・会議`); const ev = evLines(from, to); ev.length ? ev.forEach(s => B(s)) : none(); }
+  if (UI.rSec.next) {
+    H(`${nextL}の予定`);
+    const ev = evLines(nFrom, nTo); const dues = S.tasks.filter(t => t.status !== 'done' && isDate(t.due) && t.due >= nFrom && t.due <= nTo && tMatchTag(t, tag)).sort((a, b) => a.due.localeCompare(b.due));
+    const starts = S.tasks.filter(t => t.status === 'todo' && isDate(t.start) && t.start >= nFrom && t.start <= nTo && tMatchTag(t, tag));
+    if (!ev.length && !dues.length && !starts.length) none();
+    ev.forEach(s => B(s)); dues.forEach(t => B(`【締切】${md(t.due)} ${pathOf(t)}（現在 ${prog(t)}%）`)); starts.forEach(t => B(`【着手予定】${md(t.start)} ${pathOf(t)}`));
+  }
+  if (UI.rNote.trim()) { H('所感・連絡事項'); UI.rNote.trim().split('\n').forEach(s => L.push(s)); }
+  return L.join('\n').replace(/^\n+/, '') + '\n';
+}
+function renderReport() {
+  if (!UI.rOut) UI.rOut = genReport();
+  const sec = [['logs', '実施内容（進捗記録）'], ['done', '完了したタスク'], ['doing', '進行中のタスク'], ['over', '期限超過'], ['events', '期間中の予定'], ['next', '次期の予定・締切']];
+  return `<div class="rgrid"><div class="panel">
+   <div class="fld">種類<div class="seg">${[['daily', '日報'], ['weekly', '週報'], ['range', '期間指定']].map(([k, l]) => `<button data-act="rType" data-v="${k}" class="${UI.rType === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+   ${UI.rType === 'range' ? `<div class="fld">期間<div class="row"><input type="date" data-ui="rFrom" value="${esc(UI.rFrom)}">〜<input type="date" data-ui="rTo" value="${esc(UI.rTo)}"></div></div>` : `<div class="fld">${UI.rType === 'daily' ? '対象日' : '対象週（週内の任意の日）'}<input type="date" data-ui="rDate" value="${esc(UI.rDate)}"></div>`}
+   <div class="fld">タグで抽出<select data-ui="rTag">${tagOptions(UI.rTag, true, 'すべての業務')}</select></div>
+   <div class="fld">形式<select data-ui="rFmt">${opt('text', 'テキスト（メール貼り付け向け）', UI.rFmt === 'text')}${opt('md', 'Markdown', UI.rFmt === 'md')}</select></div>
+   <div class="fld">掲載する項目${sec.map(([k, l]) => `<label class="chk" style="font-size:13px"><input type="checkbox" data-ui="rSec.${k}"${UI.rSec[k] ? ' checked' : ''}>${l}</label>`).join('')}</div>
+   <div class="fld">所感・連絡事項<textarea data-ui="rNote" data-norender rows="4">${esc(UI.rNote)}</textarea></div>
+   <button class="pri" data-act="rGen" style="width:100%">🔄 レポートを作成</button>
+   <p class="small muted">進捗記録（タスクの「進捗」ボタン）・完了日・締切・予定から定型文で自動作成します（AIは使用しません）。作成後、右側で自由に編集できます。</p></div>
+   <div class="panel"><div class="row" style="margin-bottom:8px"><b>プレビュー（編集可）</b><span class="sp"></span><button class="sm" data-act="rCopy">📋 コピー</button><button class="sm" data-act="rSave">💾 ファイル保存</button></div>
+   <textarea id="r-out" data-ui="rOut" data-norender spellcheck="false">${esc(UI.rOut)}</textarea></div></div>`;
+}
+
+// ================= FILES (working folder) =================
+const MAXSZ = 50 * 1024 * 1024;
+function renderFiles() {
+  const max = clamp(+S.settings.maxFiles || 5, 1, 10); const fs = S.files;
+  return `<div class="panel"><h2>ワーキングフォルダ（${fs.length} / ${max} ファイル）</h2>
+   <div class="drop" id="drop">ここにファイルをドラッグ＆ドロップ<br>または <button class="sm" data-act="fPick">ファイルを選択</button><input type="file" id="f-input" multiple hidden><div class="small" style="margin-top:6px">1ファイル最大 ${fmtSize(MAXSZ)}／AES-256で暗号化してこのPCのブラウザ内に保存されます</div></div>
+   ${fs.length ? `<table class="ftab"><tr><th>ファイル名</th><th>サイズ</th><th>追加日</th><th>関連タスク</th><th>メモ</th><th></th></tr>
+   ${fs.map(f => { const t = f.taskId && IX.byId.get(f.taskId); const left = S.settings.fileKeepDays > 0 ? S.settings.fileKeepDays - diffDays(fmtD(new Date(f.added)), today()) : null;
+      return `<tr><td>📄 ${esc(f.name)}</td><td>${fmtSize(f.size)}</td><td>${md(fmtD(new Date(f.added)))}${left !== null ? `<div class="small muted">あと${Math.max(0, left)}日で自動削除</div>` : ''}</td>
+      <td><select data-ftask="${esc(f.id)}" style="max-width:180px">${opt('', '—', !f.taskId)}${treeOrder().map(({ t: x, d }) => opt(x.id, '　'.repeat(d) + x.title, x.id === f.taskId)).join('')}</select>${t && t.folder ? ` <button class="ic" data-act="tFolder" data-id="${esc(t.id)}" title="作業フォルダを開く">📂</button>` : ''}</td>
+      <td><input data-fmemo="${esc(f.id)}" value="${esc(f.memo || '')}" placeholder="メモ" style="width:100%"></td>
+      <td style="white-space:nowrap"><button class="sm" data-act="fGet" data-id="${esc(f.id)}">⬇ 取り出す</button> <button class="sm dan" data-act="fDel" data-id="${esc(f.id)}">削除</button></td></tr>`; }).join('')}</table>
+   <div class="row" style="margin-top:10px"><span class="sp"></span><button class="sm dan" data-act="fClear">すべて削除</button></div>` : '<div class="muted small">ファイルはありません</div>'}</div>
+   <div class="panel small muted">⚠「取り出す」とファイルは暗号化されていない状態でダウンロードフォルダに保存されます。作業後は不要なコピーを削除してください。<br>自動削除日数は「設定」で変更できます（現在：${S.settings.fileKeepDays > 0 ? S.settings.fileKeepDays + '日' : '無効'}）。</div>`;
+}
+function bindDrop() {
+  const d = $('#drop'); if (!d) return;
+  d.ondragover = e => { e.preventDefault(); d.classList.add('hov'); }; d.ondragleave = () => d.classList.remove('hov');
+  d.ondrop = e => { e.preventDefault(); d.classList.remove('hov'); addFiles(e.dataTransfer.files); };
+  $('#f-input').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+}
+async function addFiles(list) {
+  const max = clamp(+S.settings.maxFiles || 5, 1, 10);
+  for (const f of Array.from(list || [])) {
+    if (S.files.length >= max) { toast(`保存できるのは最大 ${max} ファイルです。不要なファイルを削除してください`); break; }
+    if (f.size > MAXSZ) { toast(`「${f.name}」は ${fmtSize(MAXSZ)} を超えるため保存できません`); continue; }
+    try {
+      setInd('暗号化中…'); const buf = await f.arrayBuffer(); const id = uid(); const rec = await encBytes(KEY, buf, 'file:' + id);
+      await iput('files', id, rec); S.files.push({ id, name: f.name.slice(0, 255), type: f.type, size: f.size, added: Date.now(), memo: '', taskId: '' }); touch();
+    } catch (e) { toast('保存に失敗しました: ' + e.message); }
+  }
+  await saveNow(); render();
+}
+async function getFile(id) {
+  const f = S.files.find(x => x.id === id); if (!f) return;
+  try { const rec = await iget('files', id); if (!rec) { toast('ファイル本体が見つかりません'); return; } const buf = await decBytes(KEY, rec, 'file:' + id); download(new Blob([buf], { type: f.type || 'application/octet-stream' }), f.name); }
+  catch (e) { toast('復号に失敗しました（改ざんの可能性）'); }
+}
+async function delFile(id) { await idel('files', id); S.files = S.files.filter(f => f.id !== id); touch(); render(); }
+async function cleanupFiles() {
+  try {
+    const keep = +S.settings.fileKeepDays || 0; if (keep > 0) { const exp = S.files.filter(f => diffDays(fmtD(new Date(f.added)), today()) >= keep); for (const f of exp) await idel('files', f.id); if (exp.length) { S.files = S.files.filter(f => !exp.includes(f)); touch(); toast(`保持期限を過ぎたファイル ${exp.length} 件を削除しました`); } }
+    const known = new Set(S.files.map(f => f.id)); for (const k of await ikeys('files')) if (!known.has(k)) await idel('files', k);
+  } catch (e) { console.error(e); }
+}
+
+// ================= SETTINGS =================
+function renderSettings() {
+  const s = S.settings;
+  return `<div class="hgrid"><div class="panel"><h2>基本設定</h2>
+   <div class="fld">報告者名（日報・週報に記載）<input data-set="name" value="${esc(s.name)}" maxlength="60"></div>
+   <div class="fld">週の始まり<select data-set="weekStart">${opt(1, '月曜日', +s.weekStart === 1)}${opt(0, '日曜日', +s.weekStart === 0)}</select></div>
+   <div class="fld">親タスクの進捗<select data-set="autoProgress">${opt('1', '子タスクの平均から自動計算', s.autoProgress)}${opt('0', '手入力', !s.autoProgress)}</select></div>
+   <div class="fld">ワーキングフォルダの最大ファイル数<input type="number" min="1" max="10" data-set="maxFiles" value="${+s.maxFiles}"></div>
+   <div class="fld">ワーキングフォルダの自動削除（日数、0＝無効）<input type="number" min="0" max="365" data-set="fileKeepDays" value="${+s.fileKeepDays}"></div></div>
+  <div class="panel"><h2>🔐 セキュリティ</h2>
+   <div class="fld">自動ロック（無操作の分数、0＝無効）<input type="number" min="0" max="240" data-set="lockMin" value="${+s.lockMin}"></div>
+   <label class="chk"><input type="checkbox" data-set="lockOnHide"${s.lockOnHide ? ' checked' : ''}>タブを切り替えた・最小化したら即ロック</label>
+   <div class="row" style="margin-top:12px"><button data-act="pwChange">パスワード変更</button><button data-act="lock">今すぐロック</button></div>
+   <p class="small muted">・データ（タスク・予定・記録・ファイル）はすべて AES-256-GCM で暗号化して保存<br>・鍵はマスターパスワードから PBKDF2-SHA256（60万回）で導出し、メモリ上にのみ保持<br>・外部への通信を CSP で全面禁止（外部サーバーへの送信は行いません）<br>・別タブで開くと既存タブは自動ロック</p></div>
+  <div class="panel"><h2>🏷 タグ管理</h2><table class="tagtab">${S.tags.map(g => `<tr><td><input type="color" data-tagc="${esc(g.id)}" value="${validColor(g.color)}"></td><td><input data-tagn="${esc(g.id)}" value="${esc(g.name)}" maxlength="40"></td><td><button class="ic dan" data-act="tagDel" data-id="${esc(g.id)}">削除</button></td></tr>`).join('') || '<tr><td class="muted small">タグはありません</td></tr>'}</table>
+   <div class="row" style="margin-top:8px"><input id="nt-name" placeholder="新しいタグ（例：○○関連）" maxlength="40"><input type="color" id="nt-color" value="${PALETTE[S.tags.length % PALETTE.length]}"><button class="sm" data-act="tagAdd">追加</button></div></div>
+  <div class="panel"><h2>📂 フォルダを開く方法</h2>
+   <div class="fld"><select data-set="folderMode">${opt('helper', 'ワンクリックで開く（フォルダ起動ヘルパー使用）', s.folderMode === 'helper')}${opt('copy', 'パスをクリップボードにコピーする', s.folderMode === 'copy')}</select></div>
+   <p class="small muted">ブラウザの制約上、Webページから直接エクスプローラーは起動できません。同梱の <b>install-folder-helper.bat</b> を一度実行すると、📂ボタンでフォルダが開くようになります（管理者権限不要／指定フォルダを開く以外の動作はしません）。社内ルールで導入できない場合は「パスをコピー」を選んでください。</p></div>
+  <div class="panel"><h2>💾 バックアップ</h2>
+   <div class="row"><button data-act="bkExport">暗号化バックアップを書き出す</button><button data-act="bkImport">バックアップから復元</button><input type="file" id="bk-file" accept=".pmbak,application/json" hidden></div>
+   <p class="small muted">バックアップファイルも暗号化されています。復元には<b>書き出した時点のパスワード</b>が必要です。データはこのブラウザ内に保存されるため、ブラウザの閲覧データ削除で消える場合があります。定期的なバックアップを推奨します。</p>
+   <div class="row" style="margin-top:12px"><button class="dan" data-act="factory">全データを消去</button></div></div></div>`;
+}
+async function changePw() {
+  const m = openModal({ title: 'パスワード変更', body: `<div class="grid2"><label class="full">現在のパスワード<input type="password" id="c-old" autocomplete="current-password"></label><label class="full">新しいパスワード（10文字以上）<input type="password" id="c-new" autocomplete="new-password"></label><label class="full">新しいパスワード（確認）<input type="password" id="c-new2" autocomplete="new-password"></label></div><div class="err small over" id="c-err"></div>`, foot: '<button data-close>キャンセル</button><button class="pri" id="c-ok">変更</button>' });
+  const g = s => m.querySelector(s);
+  g('#c-ok').onclick = async () => {
+    const o = g('#c-old').value, n = g('#c-new').value; g('#c-err').textContent = '';
+    if (n.length < 10) { g('#c-err').textContent = '10文字以上にしてください'; return; } if (n !== g('#c-new2').value) { g('#c-err').textContent = '確認用が一致しません'; return; }
+    g('#c-ok').disabled = true; g('#c-err').textContent = '処理中…';
+    try { const meta = await iget('kv', 'vault'); const dek = await unwrapDek(meta, o, true); await iput('kv', 'vault', await wrapDek(dek, n)); m.remove(); toast('パスワードを変更しました'); }
+    catch (e) { g('#c-err').textContent = '現在のパスワードが違います'; g('#c-ok').disabled = false; }
+  };
+}
+async function exportBackup() {
+  await saveNow(); await saving;
+  const vault = await iget('kv', 'vault'), main = await iget('kv', 'main'); const files = [];
+  for (const f of S.files) { const r = await iget('files', f.id); if (r) files.push({ id: f.id, iv: b64(r.iv), ct: b64(r.ct) }); }
+  const data = { app: 'pm-scheduler', v: 1, created: new Date().toISOString(), vault, main: { iv: b64(main.iv), ct: b64(main.ct) }, files };
+  download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `pm-backup-${today().replace(/-/g, '')}.pmbak`);
+  toast('暗号化バックアップを書き出しました');
+}
+async function readBackup(file) {
+  const txt = await file.text(); const d = JSON.parse(txt);
+  if (d.app !== 'pm-scheduler' || !d.vault || !d.main || !Array.isArray(d.files)) throw new Error('形式が正しくありません');
+  return d;
+}
+async function restoreBackup(d, pw) {
+  const dek = await unwrapDek(d.vault, pw); // throws if wrong
+  const mainRec = { iv: ub64(d.main.iv), ct: ub64(d.main.ct).buffer };
+  const st = migrate(JSON.parse(TD.decode(await decBytes(dek, mainRec, 'main'))));
+  await iput('kv', 'vault', d.vault); await iput('kv', 'main', mainRec); await iclear('files');
+  for (const f of d.files) await iput('files', f.id, { iv: ub64(f.iv), ct: ub64(f.ct).buffer });
+  return { dek, st };
+}
+function askPassword(title, msg) {
+  return new Promise(res => {
+    const m = openModal({ title, body: `<p class="small">${esc(msg)}</p><input type="password" id="ap-pw" style="width:100%" autocomplete="off">`, foot: '<button data-close id="ap-c">キャンセル</button><button class="pri" id="ap-ok">OK</button>' });
+    let done = false; const fin = v => { if (done) return; done = true; m.remove(); res(v); };
+    m.querySelector('#ap-ok').onclick = () => fin(m.querySelector('#ap-pw').value);
+    m.querySelector('#ap-pw').onkeydown = e => { if (e.key === 'Enter') fin(m.querySelector('#ap-pw').value); };
+    new MutationObserver(() => { if (!m.isConnected) fin(null); }).observe($('#modal-root'), { childList: true });
+  });
+}
+async function importFlow(file, fromLock) {
+  let d; try { d = await readBackup(file); } catch (e) { toast('バックアップを読み込めません: ' + e.message); return; }
+  if (!confirm(`${d.created ? new Date(d.created).toLocaleString('ja-JP') + ' 作成の' : ''}バックアップで、現在のデータをすべて置き換えます。よろしいですか？`)) return;
+  const pw = await askPassword('バックアップのパスワード', 'バックアップを書き出した時点のマスターパスワードを入力してください。復元後はこのパスワードでロック解除します。');
+  if (!pw) return;
+  toast('復元中…', 10000);
+  try {
+    if (!fromLock) { clearTimeout(saveTimer); dirty = false; }
+    const { dek, st } = await restoreBackup(d, pw);
+    KEY = dek; S = st; announce(); await enterApp(); toast('復元しました');
+  } catch (e) { console.error(e); toast('復元できませんでした（パスワード違い、またはファイル破損）', 4000); }
+}
+async function factoryReset() {
+  if (!confirm('すべてのデータ（タスク・予定・記録・ファイル・パスワード）を完全に消去します。元に戻せません。続けますか？')) return;
+  if (prompt('確認のため「削除」と入力してください') !== '削除') { toast('中止しました'); return; }
+  clearTimeout(saveTimer); dirty = false; KEY = null; S = null;
+  try { (await db()).close(); } catch (e) { /* ignore */ } dbp = null;
+  await new Promise(r => { const q = indexedDB.deleteDatabase(DBN); q.onsuccess = q.onerror = q.onblocked = () => r(); });
+  localStorage.removeItem('pm_fail'); closeAllModals(); $('#app').hidden = true; await showLock(); toast('すべてのデータを消去しました');
+}
+
+// ================= global events =================
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-act]'); if (!el || el.closest('#modal-root')) return;
+  if (!KEY || !S) return;
+  const a = el.dataset.act, id = el.dataset.id;
+  if (el.classList.contains('cell') && e.target.closest('[data-act]') !== el) return;
+  e.stopPropagation();
+  switch (a) {
+    case 'nav': UI.view = el.dataset.v; if (UI.view === 'gantt') UI.gScroll = true; if (UI.view === 'report') UI.rOut = ''; render(); window.scrollTo(0, 0); break;
+    case 'lock': lock(); break;
+    case 'tNew': taskModal(null, null); break;
+    case 'tEdit': if (IX.byId.has(id)) taskModal(id); else toast('このタスクは削除されています'); break;
+    case 'tAdd': taskModal(null, id); break;
+    case 'tProg': progressModal(id); break;
+    case 'tFolder': { const t = IX.byId.get(id); if (t) openFolder(t.folder); break; }
+    case 'tToggle': S.collapsed[id] = !S.collapsed[id]; if (!S.collapsed[id]) delete S.collapsed[id]; touch(); render(); break;
+    case 'tExpand': S.collapsed = {}; touch(); render(); break;
+    case 'tCollapse': S.collapsed = {}; S.tasks.forEach(t => { if (kidsOf(t.id).length) S.collapsed[t.id] = true; }); touch(); render(); break;
+    case 'tUp': moveTask(id, -1); break;
+    case 'tDown': moveTask(id, 1); break;
+    case 'calSel': UI.calSel = el.dataset.d; render(); break;
+    case 'calGo': UI.calMonth = el.dataset.m; if (UI.calSel.slice(0, 7) !== UI.calMonth) UI.calSel = UI.calMonth === today().slice(0, 7) ? today() : UI.calMonth + '-01'; render(); break;
+    case 'evNew': eventModal(null, el.dataset.d); break;
+    case 'evEdit': eventModal(id, null, el.dataset.d); break;
+    case 'gToday': UI.gScroll = true; render(); break;
+    case 'gReset': UI.gFrom = UI.gTo = ''; UI.gScroll = true; render(); break;
+    case 'rType': UI.rType = el.dataset.v; UI.rOut = genReport(); render(); break;
+    case 'rGen': UI.rOut = genReport(); render(); toast('レポートを作成しました'); break;
+    case 'rCopy': toast(await copyText($('#r-out').value) ? 'コピーしました' : 'コピーできませんでした'); break;
+    case 'rSave': { const ext = UI.rFmt === 'md' ? 'md' : 'txt'; const nm = `${UI.rType === 'daily' ? '日報' : UI.rType === 'weekly' ? '週報' : '業務報告'}_${(UI.rType === 'range' ? UI.rFrom : UI.rDate).replace(/-/g, '')}.${ext}`; download(new Blob(['\ufeff' + $('#r-out').value.replace(/\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' }), nm); break; }
+    case 'fPick': $('#f-input').click(); break;
+    case 'fGet': { const f = S.files.find(x => x.id === id); if (f && confirm(`「${f.name}」を復号してダウンロードフォルダに保存します。よろしいですか？`)) getFile(id); break; }
+    case 'fDel': { const f = S.files.find(x => x.id === id); if (f && confirm(`「${f.name}」を削除しますか？`)) delFile(id); break; }
+    case 'fClear': if (confirm('ワーキングフォルダのファイルをすべて削除しますか？')) { for (const f of [...S.files]) await idel('files', f.id); S.files = []; touch(); render(); } break;
+    case 'tagAdd': { const n = $('#nt-name').value.trim(); if (!n) return; if (S.tags.some(g => g.name === n)) { toast('同名のタグがあります'); return; } S.tags.push({ id: uid(), name: n, color: validColor($('#nt-color').value) }); touch(); render(); break; }
+    case 'tagDel': { const g = S.tags.find(x => x.id === id); if (!g || !confirm(`タグ「${g.name}」を削除しますか？（タスクからも外れます）`)) return; S.tags = S.tags.filter(x => x.id !== id); S.tasks.forEach(t => { t.tags = (t.tags || []).filter(x => x !== id); }); S.events.forEach(ev => { ev.tags = (ev.tags || []).filter(x => x !== id); }); ['tagF', 'calTag', 'gTag', 'rTag'].forEach(k => { if (UI[k] === id) UI[k] = ''; }); touch(); render(); break; }
+    case 'pwChange': changePw(); break;
+    case 'bkExport': exportBackup(); break;
+    case 'bkImport': { const inp = $('#bk-file'); inp.onchange = () => { const f = inp.files[0]; inp.value = ''; if (f) importFlow(f, false); }; inp.click(); break; }
+    case 'factory': factoryReset(); break;
+  }
+});
+function setUI(k, v) {
+  if (k.startsWith('rSec.')) UI.rSec[k.slice(5)] = v; else UI[k] = (k === 'gZoom') ? +v : v;
+}
+const viewEl = () => $('#view');
+document.addEventListener('input', e => {
+  const t = e.target; if (!t.closest || !t.closest('#view')) return;
+  if (t.dataset.ui) {
+    if (t.type === 'checkbox' || t.tagName === 'SELECT' || t.type === 'date') return; // handled on change
+    setUI(t.dataset.ui, t.value); if (!('norender' in t.dataset)) render(); return;
+  }
+});
+document.addEventListener('change', e => {
+  const t = e.target; if (!t.closest || !t.closest('#view') || !S) return;
+  if (t.dataset.ui) {
+    if (!(t.type === 'checkbox' || t.tagName === 'SELECT' || t.type === 'date')) return;
+    setUI(t.dataset.ui, t.type === 'checkbox' ? t.checked : t.value);
+    if (UI.view === 'report' && t.dataset.ui !== 'rOut') UI.rOut = genReport();
+    if (t.dataset.ui === 'gZoom' || t.dataset.ui === 'gTag') UI.gScroll = true;
+    render(); return;
+  }
+  if (t.dataset.set) {
+    const k = t.dataset.set; let v = t.type === 'checkbox' ? t.checked : t.value;
+    if (['weekStart', 'lockMin', 'maxFiles', 'fileKeepDays'].includes(k)) v = Math.max(0, parseInt(v, 10) || 0);
+    if (k === 'maxFiles') v = clamp(v || 5, 1, 10); if (k === 'autoProgress') v = v === '1';
+    S.settings[k] = v; touch(); toast('設定を保存しました'); if (k !== 'name') render(); return;
+  }
+  if (t.dataset.tagn) { const g = S.tags.find(x => x.id === t.dataset.tagn); const n = t.value.trim(); if (g && n) { g.name = n; touch(); } return; }
+  if (t.dataset.tagc) { const g = S.tags.find(x => x.id === t.dataset.tagc); if (g) { g.color = validColor(t.value); touch(); } return; }
+  if (t.dataset.fmemo) { const f = S.files.find(x => x.id === t.dataset.fmemo); if (f) { f.memo = t.value.slice(0, 500); touch(); } return; }
+  if (t.dataset.ftask) { const f = S.files.find(x => x.id === t.dataset.ftask); if (f) { f.taskId = t.value; touch(); render(); } return; }
+});
+
+// ================= lock / unlock =================
+let lastAct = Date.now();
+['mousemove', 'keydown', 'click', 'wheel', 'touchstart', 'scroll'].forEach(ev => document.addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true, capture: true }));
+setInterval(() => { if (KEY && S && S.settings.lockMin > 0 && Date.now() - lastAct > S.settings.lockMin * 60000) lock('一定時間操作がなかったためロックしました'); }, 10000);
+document.addEventListener('visibilitychange', () => { if (document.hidden && KEY && S && S.settings.lockOnHide) lock(); });
+let bc = null; try { bc = new BroadcastChannel('pm-scheduler'); bc.onmessage = ev => { if (ev.data === 'unlocking' && KEY) lock('別のタブで開かれたため、こちらはロックしました'); }; } catch (e) { bc = null; }
+const announce = () => { try { bc && bc.postMessage('unlocking'); } catch (e) { /* ignore */ } };
+let lockMsg = '';
+async function lock(msg) {
+  if (!KEY) return;
+  try { await saveNow(); await saving; } catch (e) { /* ignore */ }
+  KEY = null; S = null; IX = null; UI.rOut = ''; UI.rNote = '';
+  closeAllModals(); $('#view').innerHTML = ''; $('#app').hidden = true; lockMsg = msg || ''; await showLock();
+}
+function failState() { try { return JSON.parse(localStorage.getItem('pm_fail')) || { n: 0, until: 0 }; } catch (e) { return { n: 0, until: 0 }; } }
+async function showLock() {
+  const vault = await iget('kv', 'vault').catch(() => null);
+  const setup = !vault; $('#lock').hidden = false; $('#lk-setup').hidden = !setup;
+  $('#lk-sub').textContent = setup ? '初回設定：マスターパスワードを決めてください。データはこのパスワードで暗号化されます。' : 'マスターパスワードを入力してください';
+  $('#lk-btn').textContent = setup ? '設定して開始' : 'ロック解除'; $('#lk-pw').autocomplete = setup ? 'new-password' : 'current-password';
+  $('#lk-pw').value = ''; $('#lk-pw2').value = ''; $('#lk-err').textContent = lockMsg; lockMsg = ''; $('#lk-btn').disabled = false;
+  $('#lk-reset').hidden = setup; $('#lk-form').dataset.mode = setup ? 'setup' : 'unlock'; setTimeout(() => $('#lk-pw').focus(), 50);
+}
+function strength(pw) { let s = 0; if (pw.length >= 10) s++; if (pw.length >= 14) s++; if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) s++; if (/\d/.test(pw)) s++; if (/[^A-Za-z0-9]/.test(pw)) s++; return s; }
+$('#lk-pw').addEventListener('input', () => { if ($('#lk-form').dataset.mode !== 'setup') return; const s = strength($('#lk-pw').value); const m = $('#lk-meter'); m.style.width = (s * 20) + '%'; m.style.background = s <= 2 ? '#dc2626' : s <= 3 ? '#d97706' : '#16a34a'; });
+$('#lk-form').addEventListener('submit', async e => {
+  e.preventDefault(); const pw = $('#lk-pw').value; const err = $('#lk-err'); const btn = $('#lk-btn'); err.textContent = '';
+  if ($('#lk-form').dataset.mode === 'setup') {
+    if (pw.length < 10) { err.textContent = 'パスワードは10文字以上にしてください'; return; }
+    if (pw !== $('#lk-pw2').value) { err.textContent = '確認用パスワードが一致しません'; return; }
+    btn.disabled = true; err.textContent = '暗号鍵を生成中…';
+    try {
+      const dek = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+      const meta = await wrapDek(dek, pw); const raw = await crypto.subtle.exportKey('raw', dek);
+      KEY = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']); new Uint8Array(raw).fill(0);
+      await iput('kv', 'vault', meta); S = defaultState(); dirty = true; await saveNow(); announce(); await enterApp();
+    } catch (ex) { console.error(ex); err.textContent = '初期化に失敗しました: ' + ex.message; btn.disabled = false; }
+    return;
+  }
+  const fs = failState(); if (Date.now() < fs.until) { err.textContent = `入力ミスが続いたため ${Math.ceil((fs.until - Date.now()) / 1000)} 秒お待ちください`; return; }
+  btn.disabled = true; err.textContent = '確認中…'; announce();
+  try {
+    const meta = await iget('kv', 'vault'); const key = await unwrapDek(meta, pw);
+    const rec = await iget('kv', 'main'); const st = rec ? JSON.parse(TD.decode(await decBytes(key, rec, 'main'))) : defaultState();
+    localStorage.removeItem('pm_fail'); KEY = key; S = migrate(st); await enterApp();
+  } catch (ex) {
+    const n = fs.n + 1; const wait = n >= 3 ? Math.min(300, 5 * 2 ** (n - 3)) * 1000 : 0;
+    localStorage.setItem('pm_fail', JSON.stringify({ n, until: Date.now() + wait }));
+    err.textContent = `パスワードが違います${wait ? `（${wait / 1000}秒間ロック）` : ''}`; btn.disabled = false; $('#lk-pw').select();
+  }
+});
+$('#lk-restore').onclick = () => $('#lk-file').click();
+$('#lk-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importFlow(f, true); };
+$('#lk-reset').onclick = () => factoryReset();
+async function enterApp() {
+  $('#lock').hidden = true; $('#app').hidden = false; $('#lk-pw').value = ''; $('#lk-pw2').value = ''; lastAct = Date.now();
+  setInd('🔐 暗号化保存済み'); await cleanupFiles(); UI.gScroll = true; render();
+}
+
+// ================= boot =================
+(async () => {
+  if (!window.crypto || !crypto.subtle || !window.indexedDB) {
+    $('#lk-sub').textContent = ''; $('#lk-err').textContent = 'このブラウザでは暗号化機能が利用できません。Microsoft Edge または Google Chrome の最新版で開いてください。'; $('#lk-btn').disabled = true; return;
+  }
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ignore */ }
+  try { await showLock(); } catch (e) { $('#lk-err').textContent = 'データ領域を開けませんでした: ' + e.message + '（プライベートウィンドウでは利用できません）'; }
+})();
+})();
+</script>
+</body>
+</html>
